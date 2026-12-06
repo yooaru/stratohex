@@ -1,4 +1,4 @@
-# CLOUD DROP 3D — Fall-Guys Style 3D Hex-Arena Survival Spec
+# STRATOHEX — 3D Sky-Deck Collapsing Hex Arena Spec
 
 **Date:** 2026-12-06  
 **Hackathon:** Cloud9 x JetBrains: Sky's The Limit Hackathon 2026 (Category 3: Event Mini Game)  

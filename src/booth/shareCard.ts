@@ -40,7 +40,7 @@ export function downloadVictoryCardPng(result: RoundResult, boothRank: number): 
 
   ctx.fillStyle = '#38BDF8';
   ctx.font = '700 22px ui-monospace, SFMono-Regular, Menlo, monospace';
-  ctx.fillText('CLOUD DROP 3D // 3-DECK HEX SURVIVAL BOOTH', 72, 92);
+  ctx.fillText('STRATOHEX // 3D SKY-DECK SURVIVAL BOOTH', 72, 92);
 
   ctx.fillStyle = '#94A3B8';
   ctx.font = '600 18px ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -95,7 +95,7 @@ export function downloadVictoryCardPng(result: RoundResult, boothRank: number): 
   });
 
   const link = document.createElement('a');
-  link.download = `clouddrop3d-${result.primaryCallsign.toLowerCase()}-${result.primaryScore}.png`;
+  link.download = `stratohex-${result.primaryCallsign.toLowerCase()}-${result.primaryScore}.png`;
   link.href = canvas.toDataURL('image/png');
   link.click();
 }

@@ -4,7 +4,7 @@
   "private": false,
   "type": "module",
   "license": "MIT",
-  "description": "CLOUD DROP 3D — Fall-Guys style 3D collapsing hex-arena survival mini-game for Cloud9 event booths (Cloud9 x JetBrains Hackathon)",
+  "description": "STRATOHEX — 3D 3-deck collapsing hex survival mini-game for Cloud9 event booths (Solo, 2P Local & WebRTC P2P)",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

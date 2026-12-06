@@ -40,30 +40,30 @@ export const HAT_PRESETS: readonly HatPreset[] = [
 export const STAGE_PRESETS: readonly StagePreset[] = [
   {
     id: 'classic',
-    name: 'SKYLINE CLASSIC',
+    name: 'ORBITAL CORE',
     tag: 'BALANCED',
-    description: '3 full stacked hex decks (183 tiles). Classic Fall-Guys survival.',
+    description: '3 full stacked hex decks (183 crumbling tiles). Pure sky-deck survival.',
     crackMs: 550,
   },
   {
     id: 'ring',
-    name: 'HOLLOW RING',
+    name: 'VORTEX RING',
     tag: 'HIGH RISK',
     description: 'Massive center void on every deck — hug the ring & dash-bump rivals!',
     crackMs: 520,
   },
   {
     id: 'bounce',
-    name: 'HYPER BOUNCE',
+    name: 'UPDRAFT LAB',
     tag: 'BOUNCE PADS',
-    description: 'Faster crumble (380ms) + glowing green Bounce Pads launch you UP a deck!',
+    description: 'Faster crumble (380ms) + glowing emerald Bounce Pads launch you UP a deck!',
     crackMs: 380,
   },
   {
     id: 'bridges',
-    name: 'TWIN BRIDGES',
+    name: 'SPLIT CITADEL',
     tag: 'DUEL ARENA',
-    description: 'Two floating hex islands connected by a narrow bridge — cut off your rival!',
+    description: 'Two floating hex islands linked by a narrow bridge — cut off your rival!',
     crackMs: 500,
   },
 ];
