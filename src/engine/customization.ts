@@ -23,6 +23,15 @@ export interface StageTheme {
   beamHex: number;
   cloudHex: number;
   cloudEmissiveHex: number;
+  skyTopHex: number;
+  skyHorizonHex: number;
+  skyBottomHex: number;
+  sunHex: number;
+  ambientSkyHex: number;
+  ambientGroundHex: number;
+  keyLightHex: number;
+  rimLightHex: number;
+  accentCss: string;
   deckColors: readonly [string, string, string];
 }
 
@@ -38,10 +47,10 @@ export interface StagePreset {
 export const SKIN_PRESETS: readonly SkinPreset[] = [
   { id: 'c9-cyan', label: 'Cloud9 Cyan', colorHex: '#00AEEF', accentHex: '#E0F7FF' },
   { id: 'solar-gold', label: 'Solar Gold', colorHex: '#FACC15', accentHex: '#FEF9C3' },
-  { id: 'cyber-pink', label: 'Cyber Magenta', colorHex: '#EC4899', accentHex: '#FCE7F3' },
+  { id: 'cyber-pink', label: 'Hyper Magenta', colorHex: '#EC4899', accentHex: '#FCE7F3' },
   { id: 'emerald', label: 'Emerald Surge', colorHex: '#10B981', accentHex: '#D1FAE5' },
-  { id: 'violet', label: 'Neon Violet', colorHex: '#8B5CF6', accentHex: '#EDE9FE' },
-  { id: 'crimson', label: 'Crimson Pulse', colorHex: '#F43F5E', accentHex: '#FFE4E6' },
+  { id: 'violet', label: 'Aether Violet', colorHex: '#8B5CF6', accentHex: '#EDE9FE' },
+  { id: 'crimson', label: 'Apex Crimson', colorHex: '#F43F5E', accentHex: '#FFE4E6' },
 ];
 
 export const CHASSIS_PRESETS: readonly ChassisPreset[] = [
@@ -57,68 +66,104 @@ export const HAT_PRESETS: readonly HatPreset[] = [
   { id: 'halo', label: 'Neon Halo' },
   { id: 'crest', label: 'Samurai Crest' },
   { id: 'horns', label: 'Cyber Horns' },
-  { id: 'wings', label: 'Jetpack Wings' },
-  { id: 'antenna', label: 'Antenna' },
+  { id: 'wings', label: 'Aero Wings' },
+  { id: 'antenna', label: 'Telemetry Fin' },
 ];
 
 export const STAGE_PRESETS: readonly StagePreset[] = [
   {
     id: 'classic',
     name: 'ORBITAL CORE',
-    tag: 'CYBER NIGHT',
-    description: '3 full stacked hex decks (183 crumbling tiles). Pure sky-deck survival.',
+    tag: 'STRATOSPHERE',
+    description: '3 full stacked hex decks (183 crumbling plates). Pure sky-deck survival.',
     crackMs: 550,
     theme: {
-      bgHex: 0x060d1c,
-      fogHex: 0x060d1c,
+      bgHex: 0x0b1730,
+      fogHex: 0x0f2042,
       beamHex: 0x00aeef,
-      cloudHex: 0x1e3a5f,
-      cloudEmissiveHex: 0x0b1d3a,
-      deckColors: ['#00AEEF', '#6366F1', '#F59E0B'],
+      cloudHex: 0x3b6ca8,
+      cloudEmissiveHex: 0x10284c,
+      skyTopHex: 0x061024,
+      skyHorizonHex: 0x1a4b8c,
+      skyBottomHex: 0x09162e,
+      sunHex: 0x7dd3fc,
+      ambientSkyHex: 0xbae6fd,
+      ambientGroundHex: 0x1e2952,
+      keyLightHex: 0xf8fcff,
+      rimLightHex: 0x00aeef,
+      accentCss: '#00AEEF',
+      deckColors: ['#0EA5E9', '#6366F1', '#F59E0B'],
     },
   },
   {
     id: 'ring',
     name: 'VORTEX RING',
-    tag: 'SUNSET VOID',
-    description: 'Massive center void on every deck — hug the ring & dash-bump rivals!',
+    tag: 'SOLAR DUSK',
+    description: 'Hollow central caldera on every deck — control the rim & dash-bump rivals.',
     crackMs: 520,
     theme: {
-      bgHex: 0x160a22,
-      fogHex: 0x160a22,
-      beamHex: 0xf43f5e,
-      cloudHex: 0x4c1d4f,
-      cloudEmissiveHex: 0x260b2e,
-      deckColors: ['#F43F5E', '#A855F7', '#F97316'],
+      bgHex: 0x1b0f26,
+      fogHex: 0x261433,
+      beamHex: 0xfb7185,
+      cloudHex: 0x8f3f63,
+      cloudEmissiveHex: 0x381329,
+      skyTopHex: 0x120a24,
+      skyHorizonHex: 0x9a3456,
+      skyBottomHex: 0x1b0d24,
+      sunHex: 0xfdba74,
+      ambientSkyHex: 0xfecdd3,
+      ambientGroundHex: 0x311438,
+      keyLightHex: 0xfff3e0,
+      rimLightHex: 0xf43f5e,
+      accentCss: '#FB7185',
+      deckColors: ['#F43F5E', '#A855F7', '#F59E0B'],
     },
   },
   {
     id: 'bounce',
     name: 'UPDRAFT LAB',
-    tag: 'BOUNCE PADS',
-    description: 'Faster crumble (380ms) + glowing emerald Bounce Pads launch you UP a deck!',
+    tag: 'AURORA CANOPY',
+    description: 'Fast 380ms crumble + emerald Repulsor Pads that launch you back UP a deck.',
     crackMs: 380,
     theme: {
-      bgHex: 0x04171a,
-      fogHex: 0x04171a,
+      bgHex: 0x071d22,
+      fogHex: 0x0b2a30,
       beamHex: 0x10b981,
-      cloudHex: 0x134e4a,
-      cloudEmissiveHex: 0x072625,
-      deckColors: ['#06B6D4', '#14B8A6', '#84CC16'],
+      cloudHex: 0x1e6b68,
+      cloudEmissiveHex: 0x0a2e30,
+      skyTopHex: 0x04131c,
+      skyHorizonHex: 0x0e6b6b,
+      skyBottomHex: 0x051a20,
+      sunHex: 0x6ee7b7,
+      ambientSkyHex: 0xa7f3d0,
+      ambientGroundHex: 0x0f2e36,
+      keyLightHex: 0xf0fdfa,
+      rimLightHex: 0x34d399,
+      accentCss: '#10B981',
+      deckColors: ['#06B6D4', '#10B981', '#84CC16'],
     },
   },
   {
     id: 'bridges',
     name: 'SPLIT CITADEL',
-    tag: 'SYNTHWAVE',
-    description: 'Two floating hex islands linked by a narrow bridge — cut off your rival!',
+    tag: 'SYNTH HORIZON',
+    description: 'Twin floating hex islands linked by a narrow bridge — cut off your rival.',
     crackMs: 500,
     theme: {
-      bgHex: 0x0c0724,
-      fogHex: 0x0c0724,
-      beamHex: 0xa855f7,
-      cloudHex: 0x312e81,
-      cloudEmissiveHex: 0x171447,
+      bgHex: 0x110c2b,
+      fogHex: 0x19123d,
+      beamHex: 0xc084fc,
+      cloudHex: 0x4c3f91,
+      cloudEmissiveHex: 0x1c154a,
+      skyTopHex: 0x09061d,
+      skyHorizonHex: 0x5b2d90,
+      skyBottomHex: 0x100b29,
+      sunHex: 0xf472b6,
+      ambientSkyHex: 0xe9d5ff,
+      ambientGroundHex: 0x22164a,
+      keyLightHex: 0xfaf5ff,
+      rimLightHex: 0xc084fc,
+      accentCss: '#C084FC',
       deckColors: ['#38BDF8', '#EC4899', '#FACC15'],
     },
   },

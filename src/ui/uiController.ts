@@ -26,17 +26,39 @@ import { type NetStatus, type P2PRoomManager, sanitizeRoomCode } from '../net/p2
 
 const KIOSK_IDLE_MS = 20_000;
 const KIOSK_RESULT_RESET_SEC = 15;
+const DASH_COOLDOWN_REF_MS = 2400;
+
+const CROWN_SVG =
+  '<svg class="crown-ico" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M2.5 15.5h15l1-9-4.5 3.5L10 4l-4 6-4.5-3.5 1 9Z"/></svg>';
+const SHIELD_SVG =
+  '<svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 2.5 16 5v4.8c0 3.7-2.5 6.8-6 7.7-3.5-.9-6-4-6-7.7V5l6-2.5Z"/></svg>';
+const BOLT_SVG =
+  '<svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M11 2.5 4.5 11h5l-.5 6.5L15.5 9h-5l.5-6.5Z" stroke-linejoin="round"/></svg>';
+const CRYO_SVG =
+  '<svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 2.5v15M3.5 6.25l13 7.5M16.5 6.25l-13 7.5" stroke-linecap="round"/></svg>';
+
+export interface UiSceneHooks {
+  onLobbyFocusSlot?: (slot: 1 | 2) => void;
+  onLobbyCelebrate?: () => void;
+}
 
 export class UiController {
+  private hudScoreboard = document.getElementById('hud-scoreboard')!;
+  private hudBottom = document.getElementById('hud-bottom')!;
   private hudTime = document.getElementById('hud-time')!;
   private hudAlive = document.getElementById('hud-alive')!;
   private hudScore = document.getElementById('hud-score')!;
   private hudDash = document.getElementById('hud-dash')!;
-  private hudP2ScorePill = document.getElementById('hud-p2-score-pill')!;
-  private hudP2DashPill = document.getElementById('hud-p2-dash-pill')!;
+  private hudP1Label = document.getElementById('hud-p1-label')!;
+  private hudP1Stripe = document.getElementById('hud-p1-stripe')!;
+  private hudP1DashBar = document.getElementById('hud-p1-dash-bar')!;
+  private hudP2Plate = document.getElementById('hud-p2-plate')!;
+  private hudP2Stripe = document.getElementById('hud-p2-stripe')!;
   private hudP2Score = document.getElementById('hud-p2-score')!;
   private hudP2Dash = document.getElementById('hud-p2-dash')!;
+  private hudP2DashBar = document.getElementById('hud-p2-dash-bar')!;
   private hudDeck = document.getElementById('hud-deck')!;
+
   private perfBadge = document.getElementById('perf-badge')!;
   private eventBanner = document.getElementById('event-banner')!;
   private buffStrip = document.getElementById('buff-strip')!;
@@ -48,12 +70,20 @@ export class UiController {
   private overlayAttract = document.getElementById('overlay-attract')!;
   private overlayResults = document.getElementById('overlay-results')!;
 
+  private boothDrawer = document.getElementById('booth-drawer')!;
+  private btnBoothDrawer = document.getElementById('btn-booth-drawer') as HTMLButtonElement;
+  private btnCloseDrawer = document.getElementById('btn-close-drawer') as HTMLButtonElement;
+
   private btnModeSolo = document.getElementById('btn-mode-solo') as HTMLButtonElement;
   private btnModeDuel = document.getElementById('btn-mode-duel') as HTMLButtonElement;
   private btnModeOnline = document.getElementById('btn-mode-online') as HTMLButtonElement;
 
   private stageGrid = document.getElementById('stage-grid')!;
+  private stageMetaTag = document.getElementById('stage-meta-tag')!;
   private stageDesc = document.getElementById('stage-desc')!;
+  private showcaseStageName = document.getElementById('showcase-stage-name')!;
+  private showcaseBotSpec = document.getElementById('showcase-bot-spec')!;
+
   private customTargetTabs = document.getElementById('custom-target-tabs')!;
   private tabEditP1 = document.getElementById('tab-edit-p1') as HTMLButtonElement;
   private tabEditP2 = document.getElementById('tab-edit-p2') as HTMLButtonElement;
@@ -79,6 +109,8 @@ export class UiController {
   private btnStart = document.getElementById('btn-start') as HTMLButtonElement;
   private btnBoothMode = document.getElementById('btn-booth-mode') as HTMLButtonElement;
   private btnMute = document.getElementById('btn-mute') as HTMLButtonElement;
+  private icoSoundOn = document.getElementById('ico-sound-on')!;
+  private icoSoundOff = document.getElementById('ico-sound-off')!;
   private btnPlayAgain = document.getElementById('btn-play-again') as HTMLButtonElement;
   private btnNextPlayer = document.getElementById('btn-next-player') as HTMLButtonElement;
   private btnDownloadCard = document.getElementById('btn-download-card') as HTMLButtonElement;
@@ -106,6 +138,8 @@ export class UiController {
   private editingSlot: 1 | 2 = 1;
 
   private kioskMode: boolean;
+  private showDebugFps: boolean;
+  private drawerOpen = false;
   private lastScreen = '';
   private lastRecordedId: string | null = null;
   private lastBoothRank = 1;
@@ -124,12 +158,14 @@ export class UiController {
     initialKioskMode: boolean,
     initialSeed: string,
     initialRoomParam: string | null,
+    private sceneHooks: UiSceneHooks = {},
   ) {
     const saved = loadCustomPrefs();
     this.selectedStage = saved.stage;
     this.p1Appearance = { ...saved.p1 };
     this.p2Appearance = { ...saved.p2 };
     this.kioskMode = initialKioskMode;
+    this.showDebugFps = new URLSearchParams(window.location.search).get('debug') === '1';
     this.inputSeed.value = initialSeed;
 
     this.buildStageCards();
@@ -144,7 +180,6 @@ export class UiController {
     void this.refreshQr();
     this.scheduleKioskIdle();
 
-    // Auto-join Online P2P room if ?room=XXXX is in the URL (from QR scan or invite link!)
     if (initialRoomParam) {
       const code = sanitizeRoomCode(initialRoomParam);
       if (code) {
@@ -163,6 +198,13 @@ export class UiController {
     return this.selectedMode;
   }
 
+  private setDrawerOpen(open: boolean): void {
+    this.drawerOpen = open;
+    this.boothDrawer.classList.toggle('open', open);
+    this.boothDrawer.setAttribute('aria-hidden', String(!open));
+    this.btnBoothDrawer.classList.toggle('active', open);
+  }
+
   private buildStageCards(): void {
     this.stageGrid.innerHTML = '';
     for (const st of STAGE_PRESETS) {
@@ -170,6 +212,7 @@ export class UiController {
       btn.type = 'button';
       btn.className = 'stage-card';
       btn.dataset.stage = st.id;
+      btn.style.setProperty('--stage-color', st.theme.accentCss);
       btn.innerHTML = `<span class="stage-name">${st.name}</span><span class="stage-tag">${st.tag}</span>`;
       btn.addEventListener('click', () => {
         if (this.net.getRole() === 'guest') return;
@@ -199,6 +242,7 @@ export class UiController {
         this.savePrefs();
         this.syncCustomizerUi();
         this.pushPreviewToEngine();
+        this.sceneHooks.onLobbyCelebrate?.();
       });
       this.swatchRow.appendChild(btn);
     }
@@ -216,6 +260,7 @@ export class UiController {
         this.savePrefs();
         this.syncCustomizerUi();
         this.pushPreviewToEngine();
+        this.sceneHooks.onLobbyCelebrate?.();
       });
       this.chassisRow.appendChild(btn);
     }
@@ -233,22 +278,28 @@ export class UiController {
         this.savePrefs();
         this.syncCustomizerUi();
         this.pushPreviewToEngine();
+        this.sceneHooks.onLobbyCelebrate?.();
       });
       this.hatRow.appendChild(btn);
     }
   }
 
   private bindEvents(): void {
+    this.btnBoothDrawer.addEventListener('click', () => this.setDrawerOpen(!this.drawerOpen));
+    this.btnCloseDrawer.addEventListener('click', () => this.setDrawerOpen(false));
+
     this.btnModeSolo.addEventListener('click', () => this.switchMode('solo'));
     this.btnModeDuel.addEventListener('click', () => this.switchMode('duel'));
     this.btnModeOnline.addEventListener('click', () => this.switchMode('online'));
 
     this.tabEditP1.addEventListener('click', () => {
       this.editingSlot = 1;
+      this.sceneHooks.onLobbyFocusSlot?.(1);
       this.syncCustomizerUi();
     });
     this.tabEditP2.addEventListener('click', () => {
       this.editingSlot = 2;
+      this.sceneHooks.onLobbyFocusSlot?.(2);
       this.syncCustomizerUi();
     });
 
@@ -264,6 +315,7 @@ export class UiController {
       this.sound.unlock();
       this.net.hostRoom();
       void this.refreshQr();
+      this.setDrawerOpen(true);
       this.syncModeUi();
     });
 
@@ -314,7 +366,9 @@ export class UiController {
 
     this.btnMute.addEventListener('click', () => {
       const muted = this.sound.toggleMute();
-      this.btnMute.textContent = muted ? 'SFX: OFF' : 'SFX: ON';
+      this.icoSoundOn.classList.toggle('hidden', muted);
+      this.icoSoundOff.classList.toggle('hidden', !muted);
+      this.btnMute.classList.toggle('active', muted);
     });
 
     this.btnPlayAgain.addEventListener('click', () => {
@@ -345,7 +399,7 @@ export class UiController {
       const url = this.buildInviteUrl();
       try {
         await navigator.clipboard.writeText(url);
-        this.btnCopySeedLink.textContent = 'COPIED!';
+        this.btnCopySeedLink.textContent = 'LINK COPIED';
         window.setTimeout(() => {
           this.btnCopySeedLink.textContent = 'COPY INVITE LINK';
         }, 1500);
@@ -362,11 +416,14 @@ export class UiController {
   }
 
   private switchMode(mode: PlayMode): void {
-    if (mode !== 'online' && this.net.getRole() !== 'offline') {
+    if (this.net.getRole() !== 'offline' && mode !== 'online') {
       this.net.disconnect();
     }
     this.selectedMode = mode;
-    if (mode !== 'duel') this.editingSlot = 1;
+    if (mode !== 'duel') {
+      this.editingSlot = 1;
+      this.sceneHooks.onLobbyFocusSlot?.(1);
+    }
     this.syncModeUi();
     this.syncCustomizerUi();
     this.pushPreviewToEngine();
@@ -384,11 +441,11 @@ export class UiController {
   private resolveP2Appearance(): BotAppearance {
     const guest = this.net.getGuestHello();
     if (this.selectedMode === 'online' && guest) {
-      // Auto-contrast guest color to Solar Gold if identical to Host color
       if (guest.appearance.colorHex.toLowerCase() === this.p1Appearance.colorHex.toLowerCase()) {
-        const alt = SKIN_PRESETS.find(
-          (s) => s.colorHex.toLowerCase() !== this.p1Appearance.colorHex.toLowerCase(),
-        ) ?? SKIN_PRESETS[1];
+        const alt =
+          SKIN_PRESETS.find(
+            (s) => s.colorHex.toLowerCase() !== this.p1Appearance.colorHex.toLowerCase(),
+          ) ?? SKIN_PRESETS[1];
         return { ...guest.appearance, colorHex: alt.colorHex, accentHex: alt.accentHex };
       }
       return guest.appearance;
@@ -413,6 +470,8 @@ export class UiController {
 
   private syncStageUi(): void {
     const preset = getStagePreset(this.selectedStage);
+    this.stageMetaTag.textContent = preset.tag;
+    this.showcaseStageName.textContent = preset.name;
     this.stageDesc.textContent = preset.description;
     this.stageGrid.querySelectorAll<HTMLButtonElement>('.stage-card').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.stage === this.selectedStage);
@@ -433,6 +492,11 @@ export class UiController {
     this.hatRow.querySelectorAll<HTMLButtonElement>('.hat-pill').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.hat === activeApp.hat);
     });
+
+    const chLabel = CHASSIS_PRESETS.find((c) => c.id === activeApp.chassis)?.label ?? activeApp.chassis;
+    const hatLabel = HAT_PRESETS.find((h) => h.id === activeApp.hat)?.label ?? activeApp.hat;
+    const slotTag = this.selectedMode === 'duel' ? `P${this.editingSlot} · ` : '';
+    this.showcaseBotSpec.textContent = `${slotTag}${chLabel.toUpperCase()} · ${hatLabel.toUpperCase()}`;
   }
 
   private syncModeUi(): void {
@@ -450,36 +514,39 @@ export class UiController {
     this.btnLeaveRoom.classList.toggle('hidden', role === 'offline');
 
     this.labelP1Name.textContent = isDuel
-      ? 'PLAYER 1 NAME'
+      ? 'PLAYER 1'
       : isOnline && role === 'guest'
-        ? 'GUEST NAME (P2)'
-        : 'YOUR CALLSIGN';
+        ? 'GUEST (P2)'
+        : 'CALLSIGN';
 
     if (isDuel) {
       this.controlsHelp.innerHTML =
-        '<strong>P1:</strong> WASD + Space (Jump) + Left Shift (Dash) · <em>or Gamepad 1</em><br/><strong>P2:</strong> Arrows + Enter (Jump) + / or Right Shift (Dash) · <em>or Gamepad 2</em>';
+        '<strong>P1</strong> <kbd>WASD</kbd> <kbd>SPACE</kbd> <kbd>L-SHIFT</kbd> &nbsp;|&nbsp; <strong>P2</strong> <kbd>ARROWS</kbd> <kbd>ENTER</kbd> <kbd>/</kbd>';
     } else if (isOnline) {
       this.controlsHelp.innerHTML =
-        '<strong>Online P2P:</strong> Both players control their own Cloud-Bot with WASD/Arrows + Space + Shift (or Mobile Joystick / Gamepad).';
+        '<strong>P2P</strong> Both players move with <kbd>WASD</kbd>/<kbd>ARROWS</kbd> · <kbd>SPACE</kbd> Jump · <kbd>SHIFT</kbd> Dash';
     } else {
       this.controlsHelp.innerHTML =
-        '<strong>Desktop:</strong> WASD / Arrows + Space (Jump) + Shift (Dash) · <em>Gamepad supported</em><br/><strong>Mobile:</strong> Virtual Joystick + JUMP &amp; DASH buttons';
+        '<kbd>WASD</kbd> Move &nbsp;·&nbsp; <kbd>SPACE</kbd> Jump &nbsp;·&nbsp; <kbd>SHIFT</kbd> Dash-Bump';
     }
 
+    const startLabel = this.btnStart.querySelector('span');
     if (isOnline && role === 'guest') {
       this.btnStart.disabled = true;
-      this.btnStart.textContent = 'WAITING FOR HOST TO START...';
+      if (startLabel) startLabel.textContent = 'WAITING FOR HOST...';
     } else if (isOnline && role === 'host') {
       this.btnStart.disabled = !this.net.isConnected();
-      this.btnStart.textContent = this.net.isConnected()
-        ? 'START ONLINE MATCH (2P LIVE!)'
-        : `WAITING FOR P2 (CODE: ${this.net.getRoomCode()})`;
+      if (startLabel) {
+        startLabel.textContent = this.net.isConnected()
+          ? 'LAUNCH 2P ONLINE MATCH'
+          : `WAITING FOR P2 · CODE ${this.net.getRoomCode()}`;
+      }
     } else if (isOnline) {
       this.btnStart.disabled = true;
-      this.btnStart.textContent = 'CREATE OR JOIN A ROOM ABOVE';
+      if (startLabel) startLabel.textContent = 'CREATE OR JOIN ROOM ABOVE';
     } else {
       this.btnStart.disabled = false;
-      this.btnStart.textContent = 'DROP INTO ARENA';
+      if (startLabel) startLabel.textContent = 'DROP INTO ARENA';
     }
   }
 
@@ -493,7 +560,7 @@ export class UiController {
   public onGuestJoined(): void {
     this.pushPreviewToEngine();
     this.syncModeUi();
-    this.showFeed(`🌐 ${this.net.getGuestHello()?.name ?? 'PLAYER-2'} JOINED ROOM!`);
+    this.showFeed(`${this.net.getGuestHello()?.name ?? 'PLAYER-2'} JOINED ROOM`);
   }
 
   public onRemoteStagePreview(stage: StageId): void {
@@ -508,11 +575,12 @@ export class UiController {
 
   private syncBoothModeUi(): void {
     this.btnBoothMode.classList.toggle('active', this.kioskMode);
-    this.btnBoothMode.textContent = this.kioskMode ? 'BOOTH MODE: ON' : 'BOOTH MODE';
+    this.btnBoothMode.textContent = this.kioskMode ? 'KIOSK: ON' : 'KIOSK';
   }
 
   private startRoundFromInputs(): void {
     this.clearKioskTimers();
+    this.setDrawerOpen(false);
     const seed = sanitizeSeed(this.inputSeed.value || getDailyBoothSeed());
     this.inputSeed.value = seed;
     const guest = this.net.getGuestHello();
@@ -557,7 +625,7 @@ export class UiController {
     if (isRoom) {
       this.qrTitle.textContent = 'SCAN TO JOIN ROOM';
       this.qrSeedPill.textContent = `ROOM ${this.net.getRoomCode()}`;
-      this.qrCaption.innerHTML = `Scan on your phone or open this link in a 2nd tab to join <strong>Room ${this.net.getRoomCode()}</strong> live!`;
+      this.qrCaption.innerHTML = `Scan on your phone or open in a 2nd tab to join <strong>Room ${this.net.getRoomCode()}</strong> live.`;
     } else {
       const seed = sanitizeSeed(this.inputSeed.value);
       this.qrTitle.textContent = 'QUEUE QR CHALLENGE';
@@ -579,22 +647,22 @@ export class UiController {
         ? snapshot.bots.find((b) => b.id === event.killerId)?.name
         : null;
       const msg = killer
-        ? `⚡ ${killer} KNOCKED OUT ${event.name}! (+300)`
-        : `☁️ ${event.name} DROPPED INTO THE CLOUDS!`;
+        ? `KO · ${killer} ELIMINATED ${event.name} (+300)`
+        : `OUT · ${event.name} FELL BELOW DECK`;
       this.showFeed(msg);
     } else if (event.type === 'bounce') {
       const bot = snapshot.bots.find((b) => b.id === event.botId);
-      if (bot?.isHuman) this.showFeed(`🚀 ${bot.name} LAUNCHED UP ON A BOUNCE PAD!`);
+      if (bot?.isHuman) this.showFeed(`UPDRAFT · ${bot.name} LAUNCHED UP A DECK`);
     } else if (event.type === 'powerup') {
       const bot = snapshot.bots.find((b) => b.id === event.botId);
       const label =
-        event.kind === 'shield' ? '🛡️ SHIELD' : event.kind === 'turbo' ? '⚡ TURBO' : '❄️ CRYO LOCK';
-      if (bot?.isHuman) this.showFeed(`${label} ACTIVATED BY ${bot.name}! (+120)`);
+        event.kind === 'shield' ? 'SHIELD' : event.kind === 'turbo' ? 'TURBO' : 'CRYO LOCK';
+      if (bot?.isHuman) this.showFeed(`${label} ACTIVATED · ${bot.name} (+120)`);
     } else if (event.type === 'sky_event') {
-      this.showFeed(`SKY EVENT: ${event.label}`);
+      this.showFeed(`SKY EVENT · ${event.label}`);
     } else if (event.type === 'shard') {
       const bot = snapshot.bots.find((b) => b.id === event.botId);
-      if (bot?.isHuman) this.showFeed(`💎 ${bot.name} GRABBED A SKY SHARD! (+250)`);
+      if (bot?.isHuman) this.showFeed(`SKY SHARD · ${bot.name} (+250)`);
     } else if (event.type === 'round_end') {
       this.onRoundCompleted(event.result);
     }
@@ -616,22 +684,23 @@ export class UiController {
     this.lastBoothRank = rank;
 
     this.resBanner.textContent = result.winnerIsHuman
-      ? `CROWN CLAIMED · ${getStagePreset(result.stage).name}`
+      ? `VICTORY · ${getStagePreset(result.stage).name}`
       : `ROUND COMPLETE · ${getStagePreset(result.stage).name}`;
     this.resWinner.textContent = `WINNER: ${result.winnerName}`;
     this.resTier.textContent = result.primaryTier;
     this.resScore.textContent = result.primaryScore.toLocaleString('en-US');
-    this.resRank.textContent = `${result.primaryCallsign} · #${result.primaryPlacement} MATCH · BOOTH RANK #${rank}`;
+    this.resRank.textContent = `${result.primaryCallsign} · PLACE #${result.primaryPlacement} · BOOTH RANK #${rank}`;
 
     this.resStandings.innerHTML = '';
     for (const st of result.standings) {
       const row = document.createElement('div');
       row.className = `standing-row${st.isHuman ? ' human' : ''}`;
+      const isWinner = st.placement === 1;
       row.innerHTML = `
         <span class="st-pos">#${st.placement}</span>
         <span class="st-dot" style="background:${st.colorHex}"></span>
-        <span class="st-name">${st.name}${st.alive ? ' 👑' : ''}</span>
-        <span class="st-meta">${st.survivalSec}s · ${st.knockouts} KO</span>
+        <span class="st-name">${st.name}${isWinner ? CROWN_SVG : ''}</span>
+        <span class="st-meta">${st.survivalSec}s · ${st.shardsCollected}S · ${st.knockouts}KO</span>
         <span class="st-score">${st.score.toLocaleString('en-US')}</span>
       `;
       this.resStandings.appendChild(row);
@@ -639,7 +708,7 @@ export class UiController {
 
     this.btnPlayAgain.disabled = this.net.getRole() === 'guest';
     this.btnPlayAgain.textContent =
-      this.net.getRole() === 'guest' ? 'WAIT FOR HOST REMATCH' : 'PLAY AGAIN';
+      this.net.getRole() === 'guest' ? 'WAITING FOR HOST' : 'PLAY AGAIN';
 
     this.renderLeaderboard();
 
@@ -651,44 +720,67 @@ export class UiController {
   }
 
   public updatePerfBadge(fps: number, gamepads: number): void {
-    const parts = [`${fps} FPS`];
+    const parts: string[] = [];
+    if (this.showDebugFps) {
+      parts.push(`${fps} FPS`);
+    }
     if (this.currentPingMs !== null) {
       parts.push(`PING ${this.currentPingMs}ms`);
     } else if (this.net.getRole() === 'host') {
       parts.push(`ROOM ${this.net.getRoomCode()}`);
     }
     if (gamepads > 0) {
-      parts.push(`🎮 ${gamepads} PAD`);
-      this.gamepadHint.textContent = `🎮 ${gamepads} Gamepad controller(s) detected & active!`;
+      parts.push(`${gamepads} PAD`);
+      this.gamepadHint.textContent = `${gamepads} Gamepad controller(s) active`;
     }
-    this.perfBadge.textContent = parts.join(' · ');
+    if (parts.length > 0) {
+      this.perfBadge.textContent = parts.join(' · ');
+      this.perfBadge.classList.remove('hidden');
+    } else {
+      this.perfBadge.classList.add('hidden');
+    }
   }
 
   public render(snapshot: ArenaSnapshot): void {
-    this.hudTime.textContent = `${(snapshot.remainingMs / 1000).toFixed(1)}s`;
+    const inMatch = snapshot.screen === 'countdown' || snapshot.screen === 'playing';
+    this.hudScoreboard.classList.toggle('hidden', !inMatch);
+    this.hudBottom.classList.toggle('hidden', !inMatch);
+
+    const secLeft = snapshot.remainingMs / 1000;
+    this.hudTime.textContent = secLeft.toFixed(1);
+    this.hudTime.classList.toggle('urgent', inMatch && secLeft <= 10.0);
     this.hudAlive.textContent = `${snapshot.aliveCount} / ${snapshot.bots.length}`;
 
     const p1 = snapshot.bots[0];
     const p2 = snapshot.bots[1];
     const showP2 = snapshot.mode === 'duel' || snapshot.mode === 'online';
-    this.hudP2ScorePill.classList.toggle('hidden', !showP2);
-    this.hudP2DashPill.classList.toggle('hidden', !showP2);
+    this.hudP2Plate.classList.toggle('hidden', !showP2);
 
     if (p1) {
+      this.hudP1Label.textContent = p1.name;
+      this.hudP1Stripe.style.background = p1.colorHex;
       this.hudScore.textContent = Math.round(p1.score).toLocaleString('en-US');
       const deckIdx = p1.y > 8 ? 0 : p1.y > 2.5 ? 1 : 2;
       this.hudDeck.textContent = `L${deckIdx + 1} ${DECK_NAMES[deckIdx]}`;
-      this.hudDash.textContent =
-        p1.dashCooldownMs <= 0 ? 'READY' : `${(p1.dashCooldownMs / 1000).toFixed(1)}s`;
-      this.hudDash.classList.toggle('ready', p1.dashCooldownMs <= 0);
 
-      // Active Power-Up buff pills for P1
+      const p1Ready = p1.dashCooldownMs <= 0;
+      const p1Pct = p1Ready ? 100 : Math.max(4, (1 - p1.dashCooldownMs / DASH_COOLDOWN_REF_MS) * 100);
+      this.hudP1DashBar.style.width = `${Math.min(100, p1Pct)}%`;
+      this.hudDash.textContent = p1Ready ? 'READY' : `${(p1.dashCooldownMs / 1000).toFixed(1)}s`;
+      this.hudDash.classList.toggle('ready', p1Ready);
+
       const buffs: string[] = [];
-      if (p1.shieldMs > 0) buffs.push(`🛡️ SHIELD ${(p1.shieldMs / 1000).toFixed(1)}s`);
-      if (p1.turboMs > 0) buffs.push(`⚡ TURBO ${(p1.turboMs / 1000).toFixed(1)}s`);
-      if (p1.cryoMs > 0) buffs.push(`❄️ CRYO ${(p1.cryoMs / 1000).toFixed(1)}s`);
+      if (p1.shieldMs > 0) {
+        buffs.push(`<span class="buff-pill">${SHIELD_SVG}SHIELD ${(p1.shieldMs / 1000).toFixed(1)}s</span>`);
+      }
+      if (p1.turboMs > 0) {
+        buffs.push(`<span class="buff-pill turbo">${BOLT_SVG}TURBO ${(p1.turboMs / 1000).toFixed(1)}s</span>`);
+      }
+      if (p1.cryoMs > 0) {
+        buffs.push(`<span class="buff-pill cryo">${CRYO_SVG}CRYO ${(p1.cryoMs / 1000).toFixed(1)}s</span>`);
+      }
       if (snapshot.screen === 'playing' && buffs.length > 0) {
-        this.buffStrip.innerHTML = buffs.map((b) => `<span class="buff-pill">${b}</span>`).join('');
+        this.buffStrip.innerHTML = buffs.join('');
         this.buffStrip.classList.remove('hidden');
       } else {
         this.buffStrip.classList.add('hidden');
@@ -696,17 +788,20 @@ export class UiController {
     }
 
     if (snapshot.screen === 'playing' && snapshot.activeEvent) {
-      this.eventBanner.textContent = `${snapshot.activeEvent.label} (${(snapshot.activeEvent.remainingMs / 1000).toFixed(1)}s)`;
+      this.eventBanner.textContent = `${snapshot.activeEvent.label} · ${(snapshot.activeEvent.remainingMs / 1000).toFixed(1)}s`;
       this.eventBanner.classList.remove('hidden');
     } else {
       this.eventBanner.classList.add('hidden');
     }
 
     if (p2 && showP2) {
+      this.hudP2Stripe.style.background = p2.colorHex;
       this.hudP2Score.textContent = Math.round(p2.score).toLocaleString('en-US');
-      this.hudP2Dash.textContent =
-        p2.dashCooldownMs <= 0 ? 'READY' : `${(p2.dashCooldownMs / 1000).toFixed(1)}s`;
-      this.hudP2Dash.classList.toggle('ready', p2.dashCooldownMs <= 0);
+      const p2Ready = p2.dashCooldownMs <= 0;
+      const p2Pct = p2Ready ? 100 : Math.max(4, (1 - p2.dashCooldownMs / DASH_COOLDOWN_REF_MS) * 100);
+      this.hudP2DashBar.style.width = `${Math.min(100, p2Pct)}%`;
+      this.hudP2Dash.textContent = p2Ready ? 'READY' : `${(p2.dashCooldownMs / 1000).toFixed(1)}s`;
+      this.hudP2Dash.classList.toggle('ready', p2Ready);
     }
 
     if (snapshot.screen === 'countdown' && snapshot.countdownValue > 0) {
@@ -726,6 +821,11 @@ export class UiController {
       this.overlayReady.classList.toggle('hidden', snapshot.screen !== 'ready');
       this.overlayAttract.classList.toggle('hidden', snapshot.screen !== 'attract');
       this.overlayResults.classList.toggle('hidden', snapshot.screen !== 'results');
+      if (snapshot.screen === 'attract' && this.kioskMode) {
+        this.setDrawerOpen(true);
+      } else if (snapshot.screen === 'countdown' || snapshot.screen === 'playing') {
+        this.setDrawerOpen(false);
+      }
     }
   }
 

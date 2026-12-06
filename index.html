@@ -4,210 +4,307 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>STRATOHEX — 3D Sky-Deck Survival Arena</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
-    <div id="app" class="app-shell">
-      <header class="topbar">
-        <div class="brand">
-          <span class="brand-mark">HX</span>
-          <div>
-            <div class="brand-title">STRATOHEX</div>
-            <div class="brand-sub">3D SKY-DECK SURVIVAL ARENA</div>
-          </div>
-        </div>
+    <div id="app" class="app-viewport">
+      <!-- 100% FULL-BLEED 3D ARENA CANVAS -->
+      <section class="arena-wrap" id="arena-wrap">
+        <div id="scene-mount"></div>
 
-        <div class="hud-strip">
-          <div class="hud-pill">
-            <span class="hud-label">TIME</span>
-            <span class="hud-val" id="hud-time">60.0s</span>
+        <!-- FLOATING TOP BAR (BRAND + IN-GAME BROADCAST SCOREBOARD + UTILITIES) -->
+        <header class="floating-topbar">
+          <div class="brand-chip">
+            <span class="brand-hex" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none">
+                <polygon
+                  points="16,2 28,9 28,23 16,30 4,23 4,9"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  fill="rgba(0,174,239,0.16)"
+                />
+                <polygon points="16,8 23,12 23,20 16,24 9,20 9,12" fill="currentColor" />
+              </svg>
+            </span>
+            <div class="brand-text">
+              <div class="brand-title">STRATO<span>HEX</span></div>
+              <div class="brand-sub">SKY-DECK ARENA · C9</div>
+            </div>
           </div>
-          <div class="hud-pill">
-            <span class="hud-label">ALIVE</span>
-            <span class="hud-val" id="hud-alive">4 / 4</span>
-          </div>
-          <div class="hud-pill">
-            <span class="hud-label" id="hud-p1-label">P1 SCORE</span>
-            <span class="hud-val accent" id="hud-score">0</span>
-          </div>
-          <div class="hud-pill">
-            <span class="hud-label">P1 DASH</span>
-            <span class="hud-val ready" id="hud-dash">READY</span>
-          </div>
-          <div class="hud-pill hidden" id="hud-p2-score-pill">
-            <span class="hud-label">P2 SCORE</span>
-            <span class="hud-val gold" id="hud-p2-score">0</span>
-          </div>
-          <div class="hud-pill hidden" id="hud-p2-dash-pill">
-            <span class="hud-label">P2 DASH</span>
-            <span class="hud-val ready" id="hud-p2-dash">READY</span>
-          </div>
-          <div class="hud-pill hide-sm">
-            <span class="hud-label">DECK</span>
-            <span class="hud-val" id="hud-deck">L1 ORBIT</span>
-          </div>
-        </div>
 
-        <div class="top-actions">
-          <button class="btn-ghost" id="btn-booth-mode" type="button">BOOTH MODE</button>
-          <button class="btn-ghost" id="btn-mute" type="button">SFX: ON</button>
-        </div>
-      </header>
+          <!-- BROADCAST SCOREBOARD (VISIBLE ONLY DURING COUNTDOWN & PLAYING) -->
+          <div class="scoreboard hidden" id="hud-scoreboard">
+            <div class="sb-cell">
+              <span class="sb-label">ALIVE</span>
+              <span class="sb-val" id="hud-alive">4 / 4</span>
+            </div>
+            <div class="sb-clock-wrap">
+              <span class="sb-clock" id="hud-time">60.0</span>
+              <span class="sb-clock-unit">SEC</span>
+            </div>
+            <div class="sb-cell sb-right">
+              <span class="sb-label">ALTITUDE</span>
+              <span class="sb-val accent" id="hud-deck">L1 ORBIT</span>
+            </div>
+          </div>
 
-      <main class="stage-layout">
-        <section class="arena-wrap" id="arena-wrap">
-          <div id="scene-mount"></div>
+          <div class="top-utilities">
+            <div class="net-badge hidden" id="perf-badge"></div>
+            <button class="util-btn" id="btn-booth-drawer" type="button" title="Leaderboard & Queue QR">
+              <svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M4 15V9m4 6V5m4 10v-4m4 4V7" stroke-linecap="round" />
+              </svg>
+              <span>BOOTH HUB</span>
+            </button>
+            <button class="util-btn" id="btn-booth-mode" type="button" title="Toggle Event Booth Kiosk Mode">
+              <span>KIOSK</span>
+            </button>
+            <button class="util-btn icon-only" id="btn-mute" type="button" aria-label="Toggle Sound" title="Toggle SFX">
+              <svg class="ico" id="ico-sound-on" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M3 8h3.5L11 4.5v11L6.5 12H3V8Z" stroke-linejoin="round" />
+                <path d="M14 7.2a4.2 4.2 0 0 1 0 5.6M16.2 5a7 7 0 0 1 0 10" stroke-linecap="round" />
+              </svg>
+              <svg class="ico hidden" id="ico-sound-off" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M3 8h3.5L11 4.5v11L6.5 12H3V8Z" stroke-linejoin="round" />
+                <path d="m14 7.5 4 5m0-5-4 5" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+        </header>
 
-          <!-- LIVE PERF & MULTIPLAYER TELEMETRY BADGE -->
-          <div class="perf-badge" id="perf-badge">60 FPS</div>
-          <div class="event-banner hidden" id="event-banner"></div>
+        <!-- IN-GAME EVENT BANNER, KILL FEED & COUNTDOWN -->
+        <div class="event-banner hidden" id="event-banner"></div>
+        <div class="kill-feed hidden" id="kill-feed"></div>
+        <div class="countdown-banner hidden" id="countdown-banner">3</div>
+
+        <!-- IN-GAME FLOATING PLAYER PLATES & POWER-UP BUFFS -->
+        <div class="hud-bottom hidden" id="hud-bottom">
+          <div class="player-plate" id="hud-p1-plate">
+            <div class="plate-accent" id="hud-p1-stripe"></div>
+            <div class="plate-body">
+              <div class="plate-top">
+                <span class="plate-tag" id="hud-p1-label">P1</span>
+                <span class="plate-score" id="hud-score">0</span>
+              </div>
+              <div class="dash-meter-row">
+                <span class="dash-meter-label">DASH</span>
+                <div class="dash-bar-track">
+                  <div class="dash-bar-fill" id="hud-p1-dash-bar"></div>
+                </div>
+                <span class="dash-meter-val ready" id="hud-dash">READY</span>
+              </div>
+            </div>
+          </div>
+
           <div class="buff-strip hidden" id="buff-strip"></div>
 
-          <div class="kill-feed hidden" id="kill-feed"></div>
-          <div class="countdown-banner hidden" id="countdown-banner">3</div>
-
-          <!-- MOBILE TOUCH CONTROLS -->
-          <div class="touch-controls" id="touch-controls">
-            <div class="touch-stick" id="touch-stick">
-              <div class="touch-knob" id="touch-knob"></div>
-            </div>
-            <div class="touch-buttons">
-              <button class="touch-action dash" id="btn-touch-dash" type="button">DASH</button>
-              <button class="touch-action" id="btn-touch-jump" type="button">JUMP</button>
-            </div>
-          </div>
-
-          <!-- START OVERLAY -->
-          <div class="overlay" id="overlay-ready">
-            <div class="panel start-panel">
-              <div class="eyebrow">3-DECK COLLAPSING HEX ARENA · CLOUD9 BOOTH</div>
-              <h1>STRATO<span class="accent">HEX</span></h1>
-
-              <div class="mode-switch three">
-                <button class="mode-btn active" id="btn-mode-solo" type="button">SOLO</button>
-                <button class="mode-btn" id="btn-mode-duel" type="button">2P LOCAL</button>
-                <button class="mode-btn" id="btn-mode-online" type="button">ONLINE P2P</button>
+          <div class="player-plate p2 hidden" id="hud-p2-plate">
+            <div class="plate-body">
+              <div class="plate-top">
+                <span class="plate-score gold" id="hud-p2-score">0</span>
+                <span class="plate-tag">P2</span>
               </div>
+              <div class="dash-meter-row">
+                <span class="dash-meter-val ready" id="hud-p2-dash">READY</span>
+                <div class="dash-bar-track">
+                  <div class="dash-bar-fill gold" id="hud-p2-dash-bar"></div>
+                </div>
+                <span class="dash-meter-label">DASH</span>
+              </div>
+            </div>
+            <div class="plate-accent gold" id="hud-p2-stripe"></div>
+          </div>
+        </div>
 
-              <!-- STAGE SELECTOR -->
-              <div class="section-label">SELECT 3D STAGE <span id="stage-desc" class="section-sub"></span></div>
+        <!-- MOBILE TOUCH CONTROLS -->
+        <div class="touch-controls" id="touch-controls">
+          <div class="touch-stick" id="touch-stick">
+            <div class="touch-knob" id="touch-knob"></div>
+          </div>
+          <div class="touch-buttons">
+            <button class="touch-action dash" id="btn-touch-dash" type="button">DASH</button>
+            <button class="touch-action" id="btn-touch-jump" type="button">JUMP</button>
+          </div>
+        </div>
+
+        <!-- SPLIT-SCREEN HANGAR LOBBY (LEFT DOCK + UNOBSTRUCTED RIGHT 3D SHOWCASE) -->
+        <div class="lobby-layer" id="overlay-ready">
+          <aside class="hangar-dock">
+            <div class="dock-header">
+              <div class="dock-kicker">CLOUD9 BOOTH EDITION</div>
+              <h1 class="dock-title">DEPLOY <span class="accent">CLOUD-BOT</span></h1>
+            </div>
+
+            <div class="mode-switch">
+              <button class="mode-btn active" id="btn-mode-solo" type="button">SOLO</button>
+              <button class="mode-btn" id="btn-mode-duel" type="button">2P DUEL</button>
+              <button class="mode-btn" id="btn-mode-online" type="button">ONLINE P2P</button>
+            </div>
+
+            <!-- STAGE SELECTOR -->
+            <div class="dock-section">
+              <div class="section-head">
+                <span class="section-title">ARENA STAGE</span>
+                <span class="section-meta" id="stage-meta-tag">STRATOSPHERE</span>
+              </div>
               <div class="stage-grid" id="stage-grid"></div>
+            </div>
 
-              <!-- CHARACTER CUSTOMIZER -->
-              <div class="section-label">
-                CUSTOMIZE CLOUD-BOT
+            <!-- CHARACTER CUSTOMIZER -->
+            <div class="dock-section">
+              <div class="section-head">
+                <span class="section-title">BOT LOADOUT</span>
                 <span class="custom-target-tabs hidden" id="custom-target-tabs">
-                  <button class="mini-tab active" id="tab-edit-p1" type="button">EDIT P1</button>
-                  <button class="mini-tab" id="tab-edit-p2" type="button">EDIT P2</button>
+                  <button class="mini-tab active" id="tab-edit-p1" type="button">P1</button>
+                  <button class="mini-tab" id="tab-edit-p2" type="button">P2</button>
                 </span>
               </div>
-              <div class="customizer-row">
-                <div class="customizer-top">
+              <div class="loadout-box">
+                <div class="loadout-row">
                   <div class="swatch-row" id="swatch-row"></div>
                   <div class="chassis-row" id="chassis-row"></div>
                 </div>
                 <div class="hat-row" id="hat-row"></div>
               </div>
-
-              <!-- NAMES & SEED -->
-              <div class="form-row">
-                <label class="field">
-                  <span id="label-p1-name">YOUR CALLSIGN</span>
-                  <input id="input-p1" type="text" maxlength="12" placeholder="PLAYER-1" autocomplete="off" />
-                </label>
-                <label class="field hidden" id="field-p2">
-                  <span>PLAYER 2 NAME</span>
-                  <input id="input-p2" type="text" maxlength="12" placeholder="PLAYER-2" autocomplete="off" />
-                </label>
-                <label class="field" id="field-seed">
-                  <span>BOOTH SEED</span>
-                  <input id="input-seed" type="text" maxlength="16" autocomplete="off" />
-                </label>
-              </div>
-
-              <!-- ONLINE ROOM P2P PANEL -->
-              <div class="online-panel hidden" id="online-panel">
-                <div class="online-actions">
-                  <button class="btn-secondary" id="btn-host-room" type="button">CREATE ROOM</button>
-                  <div class="join-box">
-                    <input id="input-room-code" type="text" maxlength="6" placeholder="CODE" autocomplete="off" />
-                    <button class="btn-secondary" id="btn-join-room" type="button">JOIN</button>
-                  </div>
-                  <button class="btn-tiny hidden" id="btn-leave-room" type="button">LEAVE</button>
-                </div>
-                <div class="online-status" id="online-status">
-                  Create a room on Laptop/Kiosk, then open a 2nd tab or scan QR on your phone to test live P2P!
-                </div>
-              </div>
-
-              <div class="controls-box" id="controls-help"></div>
-
-              <button class="btn-primary" id="btn-start" type="button">DROP INTO ARENA</button>
-              <div class="hint-line" id="gamepad-hint">WebGL 3D · 60fps · Keyboard, Touch &amp; Gamepad ready</div>
             </div>
+
+            <!-- CALLSIGN & SEED -->
+            <div class="form-row">
+              <label class="field">
+                <span id="label-p1-name">CALLSIGN</span>
+                <input id="input-p1" type="text" maxlength="12" placeholder="PLAYER-1" autocomplete="off" />
+              </label>
+              <label class="field hidden" id="field-p2">
+                <span>PLAYER 2</span>
+                <input id="input-p2" type="text" maxlength="12" placeholder="PLAYER-2" autocomplete="off" />
+              </label>
+              <label class="field" id="field-seed">
+                <span>DAILY SEED</span>
+                <input id="input-seed" type="text" maxlength="16" autocomplete="off" />
+              </label>
+            </div>
+
+            <!-- ONLINE ROOM P2P PANEL -->
+            <div class="online-panel hidden" id="online-panel">
+              <div class="online-actions">
+                <button class="btn-secondary" id="btn-host-room" type="button">CREATE ROOM</button>
+                <div class="join-box">
+                  <input id="input-room-code" type="text" maxlength="6" placeholder="CODE" autocomplete="off" />
+                  <button class="btn-secondary" id="btn-join-room" type="button">JOIN</button>
+                </div>
+                <button class="btn-tiny hidden" id="btn-leave-room" type="button">LEAVE</button>
+              </div>
+              <div class="online-status" id="online-status">
+                Create a room on Laptop/Kiosk, then scan QR on a phone or 2nd tab for serverless WebRTC P2P.
+              </div>
+            </div>
+
+            <div class="controls-bar" id="controls-help"></div>
+
+            <button class="btn-cta" id="btn-start" type="button">
+              <span>DROP INTO ARENA</span>
+              <svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M4 10h12m-5-5 5 5-5 5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <div class="hint-line" id="gamepad-hint">Keyboard · Touch · Dual Gamepad Ready</div>
+          </aside>
+
+          <!-- LIVE UNOBSTRUCTED 3D STAGE & BOT CALLOUT (BOTTOM-RIGHT) -->
+          <div class="showcase-callout">
+            <div class="callout-eyebrow" id="showcase-bot-spec">RUNNER · PRO HEADSET</div>
+            <div class="callout-stage" id="showcase-stage-name">ORBITAL CORE</div>
+            <p class="callout-desc" id="stage-desc"></p>
+          </div>
+        </div>
+
+        <!-- ATTRACT OVERLAY (BOOTH IDLE MODE) -->
+        <div class="attract-layer hidden" id="overlay-attract">
+          <div class="attract-hero">
+            <div class="dock-kicker">LIVE 3D AI SHOWDOWN · CLOUD9 BOOTH</div>
+            <h1 class="attract-title">LAST BOT <span class="accent">STANDING</span></h1>
+            <p class="attract-lead">
+              3 collapsing sky decks. 4 dynamic stages. Custom 3D Cloud-Bots. Solo, 2P Booth Duel, or WebRTC P2P.
+            </p>
+            <div class="attract-cta">TAP OR CLICK ANYWHERE TO PLAY</div>
+          </div>
+        </div>
+
+        <!-- RESULTS OVERLAY (TRANSPARENT OVER LIVE ORBITING 3D WINNER) -->
+        <div class="results-layer hidden" id="overlay-results">
+          <div class="results-card">
+            <div class="result-head">
+              <div>
+                <div class="dock-kicker" id="res-banner">ROUND COMPLETE</div>
+                <h2 class="result-winner" id="res-winner">WINNER: PLAYER-1</h2>
+              </div>
+              <div class="tier-badge" id="res-tier">PRO</div>
+            </div>
+
+            <div class="result-score-box">
+              <div class="result-score-label">FINAL SCORE</div>
+              <div class="result-score" id="res-score">0</div>
+              <div class="result-rank" id="res-rank">BOOTH RANK #1</div>
+            </div>
+
+            <div class="standings-list" id="res-standings"></div>
+
+            <div class="result-actions">
+              <button class="btn-cta" id="btn-play-again" type="button">PLAY AGAIN</button>
+              <button class="btn-secondary" id="btn-next-player" type="button">LOADOUT / NEXT</button>
+              <button class="btn-ghost-wide" id="btn-download-card" type="button">
+                <svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M10 3v10m0 0-3.5-3.5M10 13l3.5-3.5M4 16h12" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>DOWNLOAD PNG VICTORY CARD</span>
+              </button>
+            </div>
+            <div class="hint-line hidden" id="kiosk-reset-note"></div>
+          </div>
+        </div>
+
+        <!-- SLIDE-OVER BOOTH HUB DRAWER (LEADERBOARD + QUEUE QR) -->
+        <aside class="booth-drawer" id="booth-drawer" aria-hidden="true">
+          <div class="drawer-head">
+            <div>
+              <div class="dock-kicker">EVENT TELEMETRY</div>
+              <h2 class="drawer-title">BOOTH HUB</h2>
+            </div>
+            <button class="util-btn icon-only" id="btn-close-drawer" type="button" aria-label="Close Booth Hub">
+              <svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="m5 5 10 10M15 5 5 15" stroke-linecap="round" />
+              </svg>
+            </button>
           </div>
 
-          <!-- ATTRACT OVERLAY -->
-          <div class="overlay hidden" id="overlay-attract">
-            <div class="panel attract-panel">
-              <div class="eyebrow">LIVE 3D AI SHOWDOWN · CLOUD9 BOOTH</div>
-              <h1>LAST BOT <span class="accent">STANDING</span></h1>
-              <p class="lead">4 unique 3D hex stages. Custom Cloud-Bots. Play Solo, 2P Duel, or Online P2P!</p>
-              <div class="attract-cta">TAP OR CLICK ANYWHERE TO DROP IN</div>
-            </div>
-          </div>
-
-          <!-- RESULTS OVERLAY -->
-          <div class="overlay hidden" id="overlay-results">
-            <div class="panel">
-              <div class="result-head">
-                <div>
-                  <div class="eyebrow" id="res-banner">ROUND COMPLETE</div>
-                  <h2 id="res-winner">WINNER: PLAYER-1</h2>
-                </div>
-                <div class="tier-badge" id="res-tier">PRO</div>
-              </div>
-
-              <div class="result-score-box">
-                <span class="hud-label">PRIMARY SCORE</span>
-                <div class="result-score" id="res-score">0</div>
-                <div class="result-rank" id="res-rank">BOOTH RANK #1</div>
-              </div>
-
-              <div class="standings-list" id="res-standings"></div>
-
-              <div class="result-actions">
-                <button class="btn-primary" id="btn-play-again" type="button">PLAY AGAIN</button>
-                <button class="btn-secondary" id="btn-next-player" type="button">CUSTOMIZE / NEXT</button>
-                <button class="btn-ghost" id="btn-download-card" type="button">DOWNLOAD PNG CARD</button>
-              </div>
-              <div class="hint-line hidden" id="kiosk-reset-note"></div>
-            </div>
-          </div>
-        </section>
-
-        <!-- SIDEBAR -->
-        <aside class="booth-sidebar">
-          <div class="side-card">
-            <div class="side-card-head">
+          <div class="drawer-card">
+            <div class="drawer-card-head">
               <h3>BOOTH LEADERBOARD</h3>
               <button class="btn-tiny" id="btn-reset-lb" type="button">RESET</button>
             </div>
             <ol class="lb-list" id="lb-list"></ol>
           </div>
 
-          <div class="side-card">
-            <div class="side-card-head">
+          <div class="drawer-card">
+            <div class="drawer-card-head">
               <h3 id="qr-title">QUEUE QR CHALLENGE</h3>
               <span class="seed-pill" id="qr-seed-pill">C9</span>
             </div>
             <p class="qr-caption" id="qr-caption">
               Scan on your phone to play the same <strong>3D Hex Arena seed</strong> while waiting in line.
             </p>
-            <div class="qr-box" id="qr-box"></div>
-            <button class="btn-ghost full-w" id="btn-copy-seed-link" type="button">COPY INVITE LINK</button>
+            <div class="qr-frame">
+              <div class="qr-box" id="qr-box"></div>
+            </div>
+            <button class="btn-secondary full-w" id="btn-copy-seed-link" type="button">COPY INVITE LINK</button>
           </div>
         </aside>
-      </main>
+      </section>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

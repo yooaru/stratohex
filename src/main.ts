@@ -50,6 +50,10 @@ function bootstrap(): void {
     initialKioskMode,
     initialSeed,
     initialRoomParam,
+    {
+      onLobbyFocusSlot: (slot) => scene3d.setLobbyFocusSlot(slot),
+      onLobbyCelebrate: () => scene3d.triggerLobbyCelebrate(),
+    },
   );
   const input = new InputManager(() => ui.getSelectedMode());
 
@@ -81,7 +85,6 @@ function bootstrap(): void {
     const dtMs = now - lastTs;
     lastTs = now;
 
-    // Live FPS counter every 500ms
     fpsFrames += 1;
     if (now - fpsLastCheck >= 500) {
       const fps = Math.round((fpsFrames * 1000) / (now - fpsLastCheck));
@@ -94,7 +97,6 @@ function bootstrap(): void {
     const role = net.getRole();
 
     if (role === 'guest' && net.isConnected()) {
-      // Guest sends its own local control as P2 input and renders Host's authoritative 3D snapshot!
       net.sendGuestInput(p1, now);
       const snap = remoteSnapshot ?? engine.getSnapshot();
       scene3d.render(snap, now, dtMs, true);
@@ -113,6 +115,7 @@ function bootstrap(): void {
 
     window.requestAnimationFrame(loop);
   };
+
   window.requestAnimationFrame(loop);
 }
 
