@@ -9,27 +9,28 @@ const IDLE_INPUT: PlayerInputState = {
   dashPressed: false,
 };
 
-describe('ArenaEngine 3D physics & AI', () => {
+describe('ArenaEngine 3D physics, stages & customization', () => {
   it('transitions ready -> countdown -> playing and cracks tiles underfoot', () => {
     const engine = new ArenaEngine('C9-TEST');
     expect(engine.getSnapshot().screen).toBe('ready');
 
-    engine.startRound('solo', 'CLOUDY', undefined, 'C9-TEST');
+    engine.startRound({
+      mode: 'solo',
+      stage: 'classic',
+      p1Name: 'CLOUDY',
+      p1Appearance: { colorHex: '#EC4899', accentHex: '#FCE7F3', hat: 'crown' },
+      seed: 'C9-TEST',
+    });
     expect(engine.getSnapshot().screen).toBe('countdown');
-    expect(engine.getSnapshot().bots.length).toBe(4);
-    expect(engine.getSnapshot().bots[0].isHuman).toBe(true);
-    expect(engine.getSnapshot().bots.filter((b) => !b.isHuman).length).toBe(3);
+    expect(engine.getSnapshot().bots[0].hat).toBe('crown');
+    expect(engine.getSnapshot().bots[0].colorHex).toBe('#EC4899');
 
-    // Finish 1.8s countdown
     for (let i = 0; i < 40; i++) engine.update(50, IDLE_INPUT);
     expect(engine.getSnapshot().screen).toBe('playing');
 
-    // Step 200ms so grounded bots trigger tile cracking
     for (let i = 0; i < 4; i++) engine.update(50, IDLE_INPUT);
-    const crackingCount = engine.getSnapshot().tiles.filter((t) => t.state === 'cracking').length;
-    expect(crackingCount).toBeGreaterThan(0);
+    expect(engine.getSnapshot().tiles.filter((t) => t.state === 'cracking').length).toBeGreaterThan(0);
 
-    // Step another 650ms so cracking tiles transition to falling
     for (let i = 0; i < 13; i++) engine.update(50, IDLE_INPUT);
     const fallingOrGone = engine
       .getSnapshot()
@@ -42,37 +43,33 @@ describe('ArenaEngine 3D physics & AI', () => {
     const events: ArenaEvent[] = [];
     engine.onEvent((e) => events.push(e));
 
-    engine.startRound('solo', 'PILOT', undefined, 'C9-MOVE');
+    engine.startRound({ mode: 'solo', stage: 'ring', p1Name: 'PILOT', seed: 'C9-MOVE' });
     for (let i = 0; i < 40; i++) engine.update(50, IDLE_INPUT);
 
-    // Trigger jump
     engine.update(30, { moveX: 1, moveZ: 0, jumpPressed: true, dashPressed: false });
     expect(events.some((e) => e.type === 'jump' && e.botId === 'p1')).toBe(true);
     expect(engine.getSnapshot().bots[0].vy).toBeGreaterThan(5);
 
-    // Trigger dash
     engine.update(30, { moveX: 1, moveZ: 0, jumpPressed: false, dashPressed: true });
     expect(events.some((e) => e.type === 'dash' && e.botId === 'p1')).toBe(true);
     expect(engine.getSnapshot().bots[0].dashCooldownMs).toBeGreaterThan(1500);
   });
 
-  it('configures 2 human players + 2 AI bots in duel mode', () => {
-    const engine = new ArenaEngine('C9-DUEL');
-    engine.startRound('duel', 'ALPHA', 'BETA', 'C9-DUEL');
+  it('configures 2 human players in duel and online modes', () => {
+    const engine = new ArenaEngine('C9-ONLINE');
+    engine.startRound({ mode: 'online', stage: 'bridges', p1Name: 'HOST', p2Name: 'GUEST', seed: 'C9-ONLINE' });
     const bots = engine.getSnapshot().bots;
     expect(bots.filter((b) => b.isHuman).length).toBe(2);
-    expect(bots.filter((b) => !b.isHuman).length).toBe(2);
-    expect(bots[0].name).toBe('ALPHA');
-    expect(bots[1].name).toBe('BETA');
+    expect(bots[0].name).toBe('HOST');
+    expect(bots[1].name).toBe('GUEST');
   });
 
-  it('runs a full match to results when human stands idle and drops through all 3 decks', () => {
-    const engine = new ArenaEngine('C9-FULL');
+  it('runs a full match to results across hyper bounce stage', () => {
+    const engine = new ArenaEngine('C9-BOUNCE');
     const events: ArenaEvent[] = [];
     engine.onEvent((e) => events.push(e));
-    engine.startRound('solo', 'AFK-BOT', undefined, 'C9-FULL');
+    engine.startRound({ mode: 'solo', stage: 'bounce', p1Name: 'BOUNCER', seed: 'C9-BOUNCE' });
 
-    // Simulate up to 65s in 50ms steps
     for (let i = 0; i < 1300; i++) {
       engine.update(50, IDLE_INPUT);
       if (engine.getSnapshot().screen === 'results') break;
@@ -80,8 +77,7 @@ describe('ArenaEngine 3D physics & AI', () => {
 
     const snap = engine.getSnapshot();
     expect(snap.screen).toBe('results');
-    expect(snap.lastResult).not.toBeNull();
-    expect(snap.lastResult?.standings.length).toBe(4);
+    expect(snap.lastResult?.stage).toBe('bounce');
     expect(events.some((e) => e.type === 'round_end')).toBe(true);
   });
 

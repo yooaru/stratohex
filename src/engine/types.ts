@@ -1,16 +1,29 @@
 export type GameScreen = 'attract' | 'ready' | 'countdown' | 'playing' | 'results';
 
-export type PlayMode = 'solo' | 'duel';
+export type PlayMode = 'solo' | 'duel' | 'online';
+
+export type StageId = 'classic' | 'ring' | 'bounce' | 'bridges';
+
+export type HatId = 'antenna' | 'headset' | 'crown' | 'cat_ears' | 'halo';
+
+export type TileKind = 'normal' | 'bounce';
 
 export type TileState = 'solid' | 'cracking' | 'falling' | 'gone';
 
 export type TierRank = 'ROOKIE' | 'CHALLENGER' | 'PRO' | 'ALL-STAR' | 'SKY KING';
+
+export interface BotAppearance {
+  colorHex: string;
+  accentHex: string;
+  hat: HatId;
+}
 
 export interface HexTile {
   id: number;
   deck: number; // 0 = top (ORBIT), 1 = mid (STRATO), 2 = bottom (CLOUD)
   q: number;
   r: number;
+  kind: TileKind;
   x: number;
   baseY: number;
   y: number;
@@ -37,6 +50,7 @@ export interface CloudBot {
   playerSlot: 1 | 2 | null;
   colorHex: string;
   accentHex: string;
+  hat: HatId;
   x: number;
   y: number;
   z: number;
@@ -51,7 +65,7 @@ export interface CloudBot {
   dashCooldownMs: number;
   dashDirX: number;
   dashDirZ: number;
-  squashScale: number; // 1 = normal, >1 stretched, <1 squashed
+  squashScale: number;
   alive: boolean;
   eliminatedAtMs: number | null;
   score: number;
@@ -76,6 +90,7 @@ export interface SkyShard {
 export type ArenaEvent =
   | { type: 'countdown_tick'; value: number }
   | { type: 'jump'; botId: string }
+  | { type: 'bounce'; botId: string; x: number; y: number; z: number }
   | { type: 'dash'; botId: string }
   | { type: 'bump'; attackerId: string; victimId: string }
   | { type: 'tile_crack'; deck: number }
@@ -99,6 +114,7 @@ export interface BotStanding {
 
 export interface RoundResult {
   mode: PlayMode;
+  stage: StageId;
   seed: string;
   winnerName: string;
   winnerIsHuman: boolean;
@@ -116,6 +132,7 @@ export interface RoundResult {
 export interface ArenaSnapshot {
   screen: GameScreen;
   mode: PlayMode;
+  stage: StageId;
   seed: string;
   elapsedMs: number;
   remainingMs: number;

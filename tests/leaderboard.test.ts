@@ -37,6 +37,7 @@ describe('BoothLeaderboard', () => {
     const lb = new BoothLeaderboard(storage);
     const result: RoundResult = {
       mode: 'solo',
+      stage: 'classic',
       seed: 'C9-20261206',
       winnerName: 'YOOARU',
       winnerIsHuman: true,

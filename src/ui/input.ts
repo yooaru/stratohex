@@ -7,6 +7,7 @@ export class InputManager {
   private p2JumpQueued = false;
   private p2DashQueued = false;
 
+  private prevPadButtons: Record<number, { jump: boolean; dash: boolean }> = {};
   private touchMoveX = 0;
   private touchMoveZ = 0;
 
@@ -41,7 +42,7 @@ export class InputManager {
     if (!firstPress) return;
 
     const mode = this.modeGetter();
-    if (mode === 'solo') {
+    if (mode === 'solo' || mode === 'online') {
       if (code === 'Space' || code === 'Enter') this.p1JumpQueued = true;
       if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyE') {
         this.p1DashQueued = true;
@@ -127,24 +128,56 @@ export class InputManager {
     });
   }
 
+  private pollGamepad(index: number): PlayerInputState {
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) {
+      return { moveX: 0, moveZ: 0, jumpPressed: false, dashPressed: false };
+    }
+    const pads = navigator.getGamepads();
+    const gp = pads[index];
+    if (!gp || !gp.connected) {
+      return { moveX: 0, moveZ: 0, jumpPressed: false, dashPressed: false };
+    }
+
+    const deadzone = 0.2;
+    const ax = Math.abs(gp.axes[0] ?? 0) > deadzone ? (gp.axes[0] ?? 0) : 0;
+    const ay = Math.abs(gp.axes[1] ?? 0) > deadzone ? (gp.axes[1] ?? 0) : 0;
+    const jumpDown = Boolean(gp.buttons[0]?.pressed); // A / Cross
+    const dashDown = Boolean(gp.buttons[1]?.pressed || gp.buttons[2]?.pressed || gp.buttons[5]?.pressed); // B / X / RB
+
+    const prev = this.prevPadButtons[index] ?? { jump: false, dash: false };
+    const jumpPressed = jumpDown && !prev.jump;
+    const dashPressed = dashDown && !prev.dash;
+    this.prevPadButtons[index] = { jump: jumpDown, dash: dashDown };
+
+    return { moveX: ax, moveZ: ay, jumpPressed, dashPressed };
+  }
+
+  public getConnectedGamepadCount(): number {
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) return 0;
+    return Array.from(navigator.getGamepads()).filter((g) => g && g.connected).length;
+  }
+
   public pollInputs(): { p1: PlayerInputState; p2: PlayerInputState } {
     const mode = this.modeGetter();
-    let p1x = this.touchMoveX;
-    let p1z = this.touchMoveZ;
+    const gp1 = this.pollGamepad(0);
+    const gp2 = this.pollGamepad(1);
+
+    let p1x = this.touchMoveX + gp1.moveX;
+    let p1z = this.touchMoveZ + gp1.moveZ;
 
     if (this.keys.has('KeyA')) p1x -= 1;
     if (this.keys.has('KeyD')) p1x += 1;
     if (this.keys.has('KeyW')) p1z -= 1;
     if (this.keys.has('KeyS')) p1z += 1;
 
-    let p2x = 0;
-    let p2z = 0;
+    let p2x = gp2.moveX;
+    let p2z = gp2.moveZ;
     if (this.keys.has('ArrowLeft')) p2x -= 1;
     if (this.keys.has('ArrowRight')) p2x += 1;
     if (this.keys.has('ArrowUp')) p2z -= 1;
     if (this.keys.has('ArrowDown')) p2z += 1;
 
-    if (mode === 'solo') {
+    if (mode === 'solo' || mode === 'online') {
       p1x += p2x;
       p1z += p2z;
       p2x = 0;
@@ -154,15 +187,15 @@ export class InputManager {
     const p1: PlayerInputState = {
       moveX: Math.max(-1, Math.min(1, p1x)),
       moveZ: Math.max(-1, Math.min(1, p1z)),
-      jumpPressed: this.p1JumpQueued,
-      dashPressed: this.p1DashQueued,
+      jumpPressed: this.p1JumpQueued || gp1.jumpPressed,
+      dashPressed: this.p1DashQueued || gp1.dashPressed,
     };
 
     const p2: PlayerInputState = {
       moveX: Math.max(-1, Math.min(1, p2x)),
       moveZ: Math.max(-1, Math.min(1, p2z)),
-      jumpPressed: this.p2JumpQueued,
-      dashPressed: this.p2DashQueued,
+      jumpPressed: this.p2JumpQueued || gp2.jumpPressed,
+      dashPressed: this.p2DashQueued || gp2.dashPressed,
     };
 
     this.p1JumpQueued = false;

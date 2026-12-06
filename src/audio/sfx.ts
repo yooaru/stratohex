@@ -41,6 +41,10 @@ export class SoundEngine {
       case 'jump':
         this.sweep(280, 560, 0.11, 'sine', 0.12);
         break;
+      case 'bounce':
+        this.sweep(320, 1020, 0.22, 'sine', 0.16);
+        this.tone(880, 0.12, 'triangle', 0.1, 0.08);
+        break;
       case 'dash':
         this.sweep(640, 220, 0.14, 'sawtooth', 0.11);
         break;
