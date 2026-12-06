@@ -910,9 +910,9 @@ export class Scene3D {
       composer.addPass(new RenderPass(this.scene, this.camera));
       const bloom = new UnrealBloomPass(
         new THREE.Vector2(width, height),
-        0.34,
-        0.44,
-        0.88,
+        0.24,
+        0.38,
+        0.98,
       );
       composer.addPass(bloom);
       composer.addPass(new OutputPass());
@@ -1374,6 +1374,13 @@ export class Scene3D {
     this.skyDomeUniforms.uTime.value = nowMs * 0.001;
 
     const crackMax = getStagePreset(snapshot.stage).crackMs;
+    // Track lowest alive human altitude so upper-deck tiles fade cleanly instead of blocking the player
+    const aliveHumans = snapshot.bots.filter((b) => b.alive && b.isHuman);
+    const lowestHumanY =
+      (snapshot.screen === 'playing' || snapshot.screen === 'countdown') && aliveHumans.length > 0
+        ? Math.min(...aliveHumans.map((b) => b.y))
+        : DECK_HEIGHTS[0];
+
     for (const t of snapshot.tiles) {
       const mesh = this.tileMeshes.get(t.id);
       const mat = this.tileMaterials.get(t.id);
@@ -1386,6 +1393,21 @@ export class Scene3D {
 
       mesh.visible = true;
       const isBounce = t.kind === 'bounce';
+      const occludingUpperDeck = t.baseY > lowestHumanY + 2.4 && t.state !== 'falling';
+
+      if (occludingUpperDeck) {
+        if (!mat.transparent) {
+          mat.transparent = true;
+          mat.depthWrite = false;
+          mat.needsUpdate = true;
+        }
+        mat.opacity = 0.2;
+      } else if (mat.transparent) {
+        mat.transparent = false;
+        mat.depthWrite = true;
+        mat.opacity = 1;
+        mat.needsUpdate = true;
+      }
 
       if (t.state === 'cracking') {
         const progress = Math.min(1, Math.max(0, 1 - t.crackTimerMs / crackMax));
@@ -1400,11 +1422,11 @@ export class Scene3D {
         mesh.scale.setScalar(1);
 
         const baseCol = new THREE.Color(isBounce ? 0x10b981 : deckColors[t.deck]);
-        mat.color.copy(baseCol).lerp(new THREE.Color(0x23263a), 0.45 + progress * 0.35);
+        mat.color.copy(baseCol).lerp(new THREE.Color(0x161a2b), 0.62 + progress * 0.3);
         mat.map = isBounce ? this.textures.bouncePadMap : this.textures.hexTopMap;
         mat.emissiveMap = this.textures.hexCrackEmissive;
-        mat.emissive.setHex(progress > 0.65 ? 0xff4d1f : 0xff8a1e);
-        mat.emissiveIntensity = 0.9 + progress * 1.9 + pulse * 0.5;
+        mat.emissive.setHex(progress > 0.6 ? 0xff3b2f : 0xff7a1a);
+        mat.emissiveIntensity = 0.8 + progress * 0.95 + pulse * 0.25;
       } else if (t.state === 'falling') {
         const dropDist = Math.max(0, t.baseY - t.y);
         const fade = Math.max(0, 1 - dropDist / 3.4);
@@ -1416,17 +1438,17 @@ export class Scene3D {
         mesh.rotation.set(t.rotX, 0, t.rotZ);
         mesh.scale.setScalar(0.18 + fade * 0.82);
 
-        mat.color.setHex(0x1f293d);
+        mat.color.setHex(0x1b2234);
         mat.emissiveMap = this.textures.hexCrackEmissive;
         mat.emissive.setHex(0xff3b1f);
-        mat.emissiveIntensity = fade * 1.4;
+        mat.emissiveIntensity = fade * 1.1;
       } else {
         mesh.position.set(t.x, t.y, t.z);
         mesh.rotation.set(0, 0, 0);
         mesh.scale.setScalar(1);
 
         if (isBounce) {
-          const glowPulse = 1.15 + 0.4 * Math.sin(nowMs * 0.008 + t.id);
+          const glowPulse = 0.95 + 0.32 * Math.sin(nowMs * 0.008 + t.id);
           mat.color.setHex(0x10b981);
           mat.map = this.textures.bouncePadMap;
           mat.emissiveMap = this.textures.bouncePadEmissive;
@@ -1437,8 +1459,8 @@ export class Scene3D {
           mat.color.copy(baseCol);
           mat.map = this.textures.hexTopMap;
           mat.emissiveMap = null;
-          mat.emissive.copy(baseCol).multiplyScalar(0.16);
-          mat.emissiveIntensity = 0.5;
+          mat.emissive.copy(baseCol).multiplyScalar(0.12);
+          mat.emissiveIntensity = 0.42;
         }
       }
     }

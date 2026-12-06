@@ -202,10 +202,10 @@ function buildCrackEmissiveMap(): THREE.CanvasTexture {
   ctx.fillRect(0, 0, S, S);
 
   // Hot unstable perimeter & center glow
-  const coreGlow = ctx.createRadialGradient(C, C, 4, C, C, 195);
-  coreGlow.addColorStop(0, 'rgba(255, 240, 190, 0.95)');
-  coreGlow.addColorStop(0.22, 'rgba(255, 115, 30, 0.65)');
-  coreGlow.addColorStop(0.55, 'rgba(244, 42, 78, 0.25)');
+  const coreGlow = ctx.createRadialGradient(C, C, 2, C, C, 92);
+  coreGlow.addColorStop(0, 'rgba(255, 230, 160, 0.72)');
+  coreGlow.addColorStop(0.22, 'rgba(255, 95, 20, 0.35)');
+  coreGlow.addColorStop(0.55, 'rgba(244, 42, 78, 0.08)');
   coreGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = coreGlow;
   ctx.fillRect(0, 0, S, S);

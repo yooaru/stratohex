@@ -203,6 +203,7 @@ export class UiController {
     this.boothDrawer.classList.toggle('open', open);
     this.boothDrawer.setAttribute('aria-hidden', String(!open));
     this.btnBoothDrawer.classList.toggle('active', open);
+    document.getElementById('arena-wrap')?.classList.toggle('drawer-open', open);
   }
 
   private buildStageCards(): void {

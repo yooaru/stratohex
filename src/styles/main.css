@@ -1018,6 +1018,13 @@ button:disabled {
   border-right: 3px solid var(--accent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  transition: opacity 160ms ease, transform 180ms ease;
+}
+
+.arena-wrap.drawer-open .showcase-callout {
+  opacity: 0;
+  transform: translateX(18px);
+  pointer-events: none;
 }
 
 .callout-eyebrow {
