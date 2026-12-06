@@ -160,6 +160,17 @@ export class UiController {
   private lastScreen = '';
   private lastCountdownShown = -1;
   private lastRecordedId: string | null = null;
+  private lastTimeText = '';
+  private lastAliveText = '';
+  private lastP1Score = '';
+  private lastP2Score = '';
+  private lastP1Deck = '';
+  private lastP1Dash = '';
+  private lastP2Dash = '';
+  private lastBuffHtml = '';
+  private lastEventText = '';
+  private lastRadarPct = [-1, -1, -1];
+  private lastRadarDots = ['', '', ''];
   private lastBoothRank = 1;
   private lastResult: RoundResult | null = null;
   private feedTimer: number | null = null;
@@ -803,31 +814,40 @@ export class UiController {
     this.arenaWrap.classList.toggle('lobby-drag', snapshot.screen === 'ready');
 
     const secLeft = snapshot.remainingMs / 1000;
-    this.hudTime.textContent = secLeft.toFixed(1);
+    const timeStr = secLeft.toFixed(1);
+    if (timeStr !== this.lastTimeText) {
+      this.lastTimeText = timeStr;
+      this.hudTime.textContent = timeStr;
+    }
     this.hudTime.classList.toggle('urgent', inMatch && secLeft <= 10.0);
-    this.hudAlive.textContent = `${snapshot.aliveCount} / ${snapshot.bots.length}`;
+
+    const aliveStr = `${snapshot.aliveCount} / ${snapshot.bots.length}`;
+    if (aliveStr !== this.lastAliveText) {
+      this.lastAliveText = aliveStr;
+      this.hudAlive.textContent = aliveStr;
+    }
 
     const p1 = snapshot.bots[0];
     const p2 = snapshot.bots[1];
     const showP2 = snapshot.mode === 'duel' || snapshot.mode === 'online';
     this.hudP2Plate.classList.toggle('hidden', !showP2);
 
-    // Sync adaptive procedural synth BGM state
     const p1DeckIdx = p1 ? (p1.y > 8 ? 0 : p1.y > 2.5 ? 1 : 2) : 0;
     const isIntense = secLeft <= 15.0 || p1DeckIdx === 2 || snapshot.aliveCount <= 2;
     this.sound.setMatchMusicState(snapshot.screen === 'playing', isIntense);
 
-    // Update live 3-Deck Vertical Altitude Radar
     if (inMatch) {
       const deckColors = getStagePreset(snapshot.stage).theme.deckColors;
       const totals = [0, 0, 0];
       const solids = [0, 0, 0];
-      for (const t of snapshot.tiles) {
+      for (let i = 0; i < snapshot.tiles.length; i++) {
+        const t = snapshot.tiles[i];
         totals[t.deck] += 1;
         if (t.state === 'solid' || t.state === 'cracking') solids[t.deck] += 1;
       }
       const dotsByDeck: string[][] = [[], [], []];
-      for (const b of snapshot.bots) {
+      for (let i = 0; i < snapshot.bots.length; i++) {
+        const b = snapshot.bots[i];
         if (!b.alive) continue;
         const dIdx = b.y > 8 ? 0 : b.y > 2.5 ? 1 : 2;
         dotsByDeck[dIdx].push(
@@ -836,58 +856,96 @@ export class UiController {
       }
       for (let d = 0; d < 3; d++) {
         const pct = totals[d] > 0 ? Math.round((solids[d] / totals[d]) * 100) : 0;
-        this.radarFills[d].style.width = `${pct}%`;
-        this.radarFills[d].style.background = deckColors[d];
-        this.radarDots[d].innerHTML = dotsByDeck[d].join('');
+        if (pct !== this.lastRadarPct[d]) {
+          this.lastRadarPct[d] = pct;
+          this.radarFills[d].style.width = `${pct}%`;
+          this.radarFills[d].style.background = deckColors[d];
+        }
+        const dotsHtml = dotsByDeck[d].join('');
+        if (dotsHtml !== this.lastRadarDots[d]) {
+          this.lastRadarDots[d] = dotsHtml;
+          this.radarDots[d].innerHTML = dotsHtml;
+        }
       }
     }
 
     if (p1) {
-      this.hudP1Label.textContent = p1.name;
+      if (this.hudP1Label.textContent !== p1.name) this.hudP1Label.textContent = p1.name;
       this.hudP1Stripe.style.background = p1.colorHex;
-      this.hudScore.textContent = Math.round(p1.score).toLocaleString('en-US');
-      const deckIdx = p1.y > 8 ? 0 : p1.y > 2.5 ? 1 : 2;
-      this.hudDeck.textContent = `L${deckIdx + 1} ${DECK_NAMES[deckIdx]}`;
+      const p1ScoreStr = Math.round(p1.score).toLocaleString('en-US');
+      if (p1ScoreStr !== this.lastP1Score) {
+        this.lastP1Score = p1ScoreStr;
+        this.hudScore.textContent = p1ScoreStr;
+      }
+      const deckText = `L${p1DeckIdx + 1} ${DECK_NAMES[p1DeckIdx]}`;
+      if (deckText !== this.lastP1Deck) {
+        this.lastP1Deck = deckText;
+        this.hudDeck.textContent = deckText;
+      }
 
       const p1Ready = p1.dashCooldownMs <= 0;
-      const p1Pct = p1Ready ? 100 : Math.max(4, (1 - p1.dashCooldownMs / DASH_COOLDOWN_REF_MS) * 100);
+      const p1Pct = p1Ready ? 100 : Math.max(4, Math.round((1 - p1.dashCooldownMs / DASH_COOLDOWN_REF_MS) * 100));
       this.hudP1DashBar.style.width = `${Math.min(100, p1Pct)}%`;
-      this.hudDash.textContent = p1Ready ? 'READY' : `${(p1.dashCooldownMs / 1000).toFixed(1)}s`;
-      this.hudDash.classList.toggle('ready', p1Ready);
+      const p1DashText = p1Ready ? 'READY' : `${(p1.dashCooldownMs / 1000).toFixed(1)}s`;
+      if (p1DashText !== this.lastP1Dash) {
+        this.lastP1Dash = p1DashText;
+        this.hudDash.textContent = p1DashText;
+        this.hudDash.classList.toggle('ready', p1Ready);
+      }
 
-      const buffs: string[] = [];
-      if (p1.shieldMs > 0) {
-        buffs.push(`<span class="buff-pill">${SHIELD_SVG}SHIELD ${(p1.shieldMs / 1000).toFixed(1)}s</span>`);
+      let buffHtml = '';
+      if (snapshot.screen === 'playing') {
+        if (p1.shieldMs > 0) {
+          buffHtml += `<span class="buff-pill">${SHIELD_SVG}SHIELD ${(p1.shieldMs / 1000).toFixed(1)}s</span>`;
+        }
+        if (p1.turboMs > 0) {
+          buffHtml += `<span class="buff-pill turbo">${BOLT_SVG}TURBO ${(p1.turboMs / 1000).toFixed(1)}s</span>`;
+        }
+        if (p1.cryoMs > 0) {
+          buffHtml += `<span class="buff-pill cryo">${CRYO_SVG}CRYO ${(p1.cryoMs / 1000).toFixed(1)}s</span>`;
+        }
       }
-      if (p1.turboMs > 0) {
-        buffs.push(`<span class="buff-pill turbo">${BOLT_SVG}TURBO ${(p1.turboMs / 1000).toFixed(1)}s</span>`);
-      }
-      if (p1.cryoMs > 0) {
-        buffs.push(`<span class="buff-pill cryo">${CRYO_SVG}CRYO ${(p1.cryoMs / 1000).toFixed(1)}s</span>`);
-      }
-      if (snapshot.screen === 'playing' && buffs.length > 0) {
-        this.buffStrip.innerHTML = buffs.join('');
-        this.buffStrip.classList.remove('hidden');
-      } else {
-        this.buffStrip.classList.add('hidden');
+      if (buffHtml !== this.lastBuffHtml) {
+        this.lastBuffHtml = buffHtml;
+        if (buffHtml) {
+          this.buffStrip.innerHTML = buffHtml;
+          this.buffStrip.classList.remove('hidden');
+        } else {
+          this.buffStrip.classList.add('hidden');
+        }
       }
     }
 
-    if (snapshot.screen === 'playing' && snapshot.activeEvent) {
-      this.eventBanner.textContent = `${snapshot.activeEvent.label} · ${(snapshot.activeEvent.remainingMs / 1000).toFixed(1)}s`;
-      this.eventBanner.classList.remove('hidden');
-    } else {
-      this.eventBanner.classList.add('hidden');
+    const evText =
+      snapshot.screen === 'playing' && snapshot.activeEvent
+        ? `${snapshot.activeEvent.label} · ${(snapshot.activeEvent.remainingMs / 1000).toFixed(1)}s`
+        : '';
+    if (evText !== this.lastEventText) {
+      this.lastEventText = evText;
+      if (evText) {
+        this.eventBanner.textContent = evText;
+        this.eventBanner.classList.remove('hidden');
+      } else {
+        this.eventBanner.classList.add('hidden');
+      }
     }
 
     if (p2 && showP2) {
       this.hudP2Stripe.style.background = p2.colorHex;
-      this.hudP2Score.textContent = Math.round(p2.score).toLocaleString('en-US');
+      const p2ScoreStr = Math.round(p2.score).toLocaleString('en-US');
+      if (p2ScoreStr !== this.lastP2Score) {
+        this.lastP2Score = p2ScoreStr;
+        this.hudP2Score.textContent = p2ScoreStr;
+      }
       const p2Ready = p2.dashCooldownMs <= 0;
-      const p2Pct = p2Ready ? 100 : Math.max(4, (1 - p2.dashCooldownMs / DASH_COOLDOWN_REF_MS) * 100);
+      const p2Pct = p2Ready ? 100 : Math.max(4, Math.round((1 - p2.dashCooldownMs / DASH_COOLDOWN_REF_MS) * 100));
       this.hudP2DashBar.style.width = `${Math.min(100, p2Pct)}%`;
-      this.hudP2Dash.textContent = p2Ready ? 'READY' : `${(p2.dashCooldownMs / 1000).toFixed(1)}s`;
-      this.hudP2Dash.classList.toggle('ready', p2Ready);
+      const p2DashText = p2Ready ? 'READY' : `${(p2.dashCooldownMs / 1000).toFixed(1)}s`;
+      if (p2DashText !== this.lastP2Dash) {
+        this.lastP2Dash = p2DashText;
+        this.hudP2Dash.textContent = p2DashText;
+        this.hudP2Dash.classList.toggle('ready', p2Ready);
+      }
     }
 
     if (snapshot.screen === 'countdown' && snapshot.countdownValue > 0) {

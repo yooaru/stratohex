@@ -1,4 +1,5 @@
-import Peer, { type DataConnection } from 'peerjs';
+import type Peer from 'peerjs';
+import type { DataConnection } from 'peerjs';
 import type {
   ArenaEvent,
   ArenaSnapshot,
@@ -57,8 +58,8 @@ export class P2PRoomManager {
   private roomCode = '';
   private pingMs: number | null = null;
   private pingTimer: number | null = null;
+  private connectGen = 0;
 
-  // Host holds latest guest input with latched one-shot jump/dash flags
   private remoteInput: PlayerInputState = {
     moveX: 0,
     moveZ: 0,
@@ -102,32 +103,37 @@ export class P2PRoomManager {
 
   public hostRoom(customCode?: string): void {
     this.disconnect();
+    const gen = ++this.connectGen;
     this.role = 'host';
     this.roomCode = sanitizeRoomCode(customCode) || generateRoomCode();
     this.setStatus('hosting', `Opening room ${this.roomCode}...`);
 
-    try {
-      const peer = new Peer(`${PEER_PREFIX}${this.roomCode}`);
-      this.peer = peer;
+    void import('peerjs')
+      .then(({ default: PeerCtor }) => {
+        if (gen !== this.connectGen || this.role !== 'host') return;
+        const peer = new PeerCtor(`${PEER_PREFIX}${this.roomCode}`);
+        this.peer = peer;
 
-      peer.on('open', () => {
-        this.setStatus('hosting', `Room ${this.roomCode} ready — waiting for P2 to join`);
-      });
+        peer.on('open', () => {
+          this.setStatus('hosting', `Room ${this.roomCode} ready — waiting for P2 to join`);
+        });
 
-      peer.on('connection', (conn) => {
-        if (this.conn && this.conn.open) {
-          conn.close();
-          return;
-        }
-        this.attachConnection(conn);
-      });
+        peer.on('connection', (conn) => {
+          if (this.conn && this.conn.open) {
+            conn.close();
+            return;
+          }
+          this.attachConnection(conn);
+        });
 
-      peer.on('error', (err) => {
-        this.setStatus('error', `Room error: ${err.type || err.message}`);
+        peer.on('error', (err) => {
+          this.setStatus('error', `Room error: ${err.type || err.message}`);
+        });
+      })
+      .catch((err) => {
+        if (gen !== this.connectGen) return;
+        this.setStatus('error', `WebRTC init failed: ${String(err)}`);
       });
-    } catch (err) {
-      this.setStatus('error', `WebRTC init failed: ${String(err)}`);
-    }
   }
 
   public joinRoom(code: string, guestHello: GuestHello): void {
@@ -138,26 +144,31 @@ export class P2PRoomManager {
     }
 
     this.disconnect();
+    const gen = ++this.connectGen;
     this.role = 'guest';
     this.roomCode = cleanCode;
     this.lastGuestHello = guestHello;
     this.setStatus('connecting', `Connecting to room ${cleanCode}...`);
 
-    try {
-      const peer = new Peer();
-      this.peer = peer;
+    void import('peerjs')
+      .then(({ default: PeerCtor }) => {
+        if (gen !== this.connectGen || this.role !== 'guest') return;
+        const peer = new PeerCtor();
+        this.peer = peer;
 
-      peer.on('open', () => {
-        const conn = peer.connect(`${PEER_PREFIX}${cleanCode}`, { reliable: true });
-        this.attachConnection(conn, guestHello);
-      });
+        peer.on('open', () => {
+          const conn = peer.connect(`${PEER_PREFIX}${cleanCode}`, { reliable: true });
+          this.attachConnection(conn, guestHello);
+        });
 
-      peer.on('error', (err) => {
-        this.setStatus('error', `Could not join ${cleanCode}: ${err.type || err.message}`);
+        peer.on('error', (err) => {
+          this.setStatus('error', `Could not join ${cleanCode}: ${err.type || err.message}`);
+        });
+      })
+      .catch((err) => {
+        if (gen !== this.connectGen) return;
+        this.setStatus('error', `WebRTC join failed: ${String(err)}`);
       });
-    } catch (err) {
-      this.setStatus('error', `WebRTC join failed: ${String(err)}`);
-    }
   }
 
   private attachConnection(conn: DataConnection, helloToSend?: GuestHello): void {
@@ -239,7 +250,7 @@ export class P2PRoomManager {
 
   public broadcastSnapshot(snapshot: ArenaSnapshot, nowMs: number, force = false): void {
     if (this.role !== 'host' || !this.isConnected()) return;
-    if (!force && nowMs - this.lastSnapshotSentAt < 45) return; // ~22Hz sync
+    if (!force && nowMs - this.lastSnapshotSentAt < 45) return;
     this.lastSnapshotSentAt = nowMs;
     this.send({ kind: 'snapshot', snapshot });
   }
@@ -257,7 +268,7 @@ export class P2PRoomManager {
   public sendGuestInput(input: PlayerInputState, nowMs: number): void {
     if (this.role !== 'guest' || !this.isConnected()) return;
     const urgent = input.jumpPressed || input.dashPressed;
-    if (!urgent && nowMs - this.lastInputSentAt < 33) return; // ~30Hz + immediate buttons
+    if (!urgent && nowMs - this.lastInputSentAt < 33) return;
     this.lastInputSentAt = nowMs;
     this.send({ kind: 'input', input });
   }
@@ -285,6 +296,7 @@ export class P2PRoomManager {
   }
 
   public disconnect(): void {
+    this.connectGen += 1;
     this.stopPingLoop();
     try {
       this.conn?.close();

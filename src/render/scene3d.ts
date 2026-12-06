@@ -16,7 +16,6 @@ import type {
   ChassisId,
   CloudBot,
   HatId,
-  HexTile,
   PowerUpKind,
   StageId,
 } from '../engine/types';
@@ -25,6 +24,11 @@ import {
   type ProceduralTexturePack,
   createProceduralTextures,
 } from './textures';
+
+const MAX_TILES = 192;
+const MAX_BURST_PARTICLES = 120;
+const MAX_CONFETTI = 64;
+const WIND_COUNT = 32;
 
 interface BotVisual {
   group: THREE.Group;
@@ -46,13 +50,19 @@ interface BotVisual {
   signature: string;
 }
 
-interface BurstParticle {
-  mesh: THREE.Mesh;
+interface PooledParticle {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
   vx: number;
   vy: number;
   vz: number;
+  rx: number;
+  ry: number;
   ageMs: number;
   lifeMs: number;
+  colorHex: number;
 }
 
 interface ShockwaveRing {
@@ -80,53 +90,10 @@ interface TrailRing {
   lifeMs: number;
 }
 
-interface WindStreak {
-  mesh: THREE.Mesh;
-  speed: number;
-  baseX: number;
-  baseZ: number;
-}
-
-function createFloatingPopupSprite(text: string, colorHex: string): THREE.Sprite {
-  const canvas = document.createElement('canvas');
-  canvas.width = 384;
-  canvas.height = 96;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, 384, 96);
-
-  ctx.font = '800 38px "Chakra Petch", system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  ctx.lineWidth = 8;
-  ctx.strokeStyle = 'rgba(4, 10, 22, 0.9)';
-  ctx.strokeText(text, 192, 48);
-
-  ctx.shadowColor = colorHex;
-  ctx.shadowBlur = 12;
-  ctx.fillStyle = colorHex;
-  ctx.fillText(text, 192, 48);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-
-  const mat = new THREE.SpriteMaterial({
-    map: tex,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-  });
-  const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(2.8, 0.7, 1);
-  return sprite;
-}
-
 function createBeveledHexGeometry(radius: number, thickness: number): THREE.BufferGeometry {
   const shape = new THREE.Shape();
   const bevelSize = 0.055;
   const innerR = radius - bevelSize;
-  // Pointy-top hex in 2D (x, y) -> after rotateX(-PI/2), y becomes -z (pointy along Z)
   for (let i = 0; i < 6; i++) {
     const a = (Math.PI / 3) * i + Math.PI / 6;
     const x = Math.cos(a) * innerR;
@@ -139,10 +106,11 @@ function createBeveledHexGeometry(radius: number, thickness: number): THREE.Buff
   const bevelThickness = 0.055;
   const depth = Math.max(0.06, thickness - bevelThickness * 2);
 
+  // bevelSegments: 1 gives a crisp 45° machined aerospace chamfer with ~40% fewer triangles
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth,
     bevelEnabled: true,
-    bevelSegments: 2,
+    bevelSegments: 1,
     steps: 1,
     bevelSize,
     bevelThickness,
@@ -151,7 +119,6 @@ function createBeveledHexGeometry(radius: number, thickness: number): THREE.Buff
   geo.center();
   geo.rotateX(-Math.PI / 2);
 
-  // Planar top-down UVs rotated 30deg so 2D flat-top canvas hex aligns cleanly with pointy-top 3D hex
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   const cos30 = Math.cos(Math.PI / 6);
@@ -172,57 +139,53 @@ function createBeveledHexGeometry(radius: number, thickness: number): THREE.Buff
 
 function createNameplateSprite(name: string, colorHex: string, slot: 1 | 2 | null): THREE.Sprite {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
+  canvas.width = 384;
+  canvas.height = 96;
   const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, 512, 128);
+  ctx.clearRect(0, 0, 384, 96);
 
   const label = slot ? `P${slot} · ${name}` : name;
-  ctx.font = '800 34px "Chakra Petch", system-ui, -apple-system, sans-serif';
-  const textW = Math.min(440, ctx.measureText(label).width + 58);
-  const bx = (512 - textW) / 2;
-  const by = 26;
-  const bh = 58;
+  ctx.font = '800 26px "Chakra Petch", system-ui, -apple-system, sans-serif';
+  const textW = Math.min(336, ctx.measureText(label).width + 44);
+  const bx = (384 - textW) / 2;
+  const by = 18;
+  const bh = 44;
 
-  // Sleek chamfered esports pill
   ctx.save();
   ctx.fillStyle = 'rgba(7, 13, 28, 0.84)';
   ctx.beginPath();
-  ctx.moveTo(bx + 12, by);
+  ctx.moveTo(bx + 10, by);
   ctx.lineTo(bx + textW, by);
-  ctx.lineTo(bx + textW - 12, by + bh);
+  ctx.lineTo(bx + textW - 10, by + bh);
   ctx.lineTo(bx, by + bh);
   ctx.closePath();
   ctx.fill();
 
-  // Subtle top highlight edge
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Left color bar accent
   ctx.fillStyle = colorHex;
   ctx.beginPath();
-  ctx.moveTo(bx + 12, by);
-  ctx.lineTo(bx + 22, by);
-  ctx.lineTo(bx + 10, by + bh);
+  ctx.moveTo(bx + 10, by);
+  ctx.lineTo(bx + 18, by);
+  ctx.lineTo(bx + 8, by + bh);
   ctx.lineTo(bx, by + bh);
   ctx.closePath();
   ctx.fill();
 
-  // Small downward pointer triangle
   ctx.fillStyle = colorHex;
   ctx.beginPath();
-  ctx.moveTo(246, by + bh + 2);
-  ctx.lineTo(266, by + bh + 2);
-  ctx.lineTo(256, by + bh + 14);
+  ctx.moveTo(184, by + bh + 2);
+  ctx.lineTo(200, by + bh + 2);
+  ctx.lineTo(192, by + bh + 11);
   ctx.closePath();
   ctx.fill();
 
   ctx.fillStyle = '#F8FAFC';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, 260, by + bh / 2 + 1);
+  ctx.fillText(label, 195, by + bh / 2 + 1);
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -238,6 +201,41 @@ function createNameplateSprite(name: string, colorHex: string, slot: 1 | 2 | nul
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(2.5, 0.62, 1);
   sprite.position.set(0, 2.22, 0);
+  return sprite;
+}
+
+function createFloatingPopupSprite(text: string, colorHex: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 320;
+  canvas.height = 80;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 320, 80);
+
+  ctx.font = '800 32px "Chakra Petch", system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(4, 10, 22, 0.9)';
+  ctx.strokeText(text, 160, 40);
+
+  ctx.shadowColor = colorHex;
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = colorHex;
+  ctx.fillText(text, 160, 40);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.8, 0.7, 1);
   return sprite;
 }
 
@@ -278,7 +276,7 @@ function buildHatMesh(
 
   switch (hat) {
     case 'antenna': {
-      const mount = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.08, 12), titaniumMat);
+      const mount = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.08, 10), titaniumMat);
       mount.position.y = 1.2 + topOffsetY;
       const fin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.24), ceramicMat);
       fin.position.set(0, 1.37 + topOffsetY, -0.04);
@@ -286,25 +284,25 @@ function buildHatMesh(
       const strip = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.28, 0.05), glowMat);
       strip.position.set(0, 1.38 + topOffsetY, 0.05);
       strip.rotation.x = -0.22;
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.02, 8, 20), glowMat);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.02, 6, 16), glowMat);
       halo.rotation.x = Math.PI / 2;
       halo.position.set(0, 1.56 + topOffsetY, -0.08);
       g.add(mount, fin, strip, halo);
       break;
     }
     case 'headset': {
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.055, 10, 28, Math.PI), titaniumMat);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.055, 8, 22, Math.PI), titaniumMat);
       band.position.y = 0.88 + topOffsetY * 0.5;
       const padBand = new THREE.Mesh(
-        new THREE.TorusGeometry(0.43, 0.032, 8, 20, Math.PI * 0.6),
+        new THREE.TorusGeometry(0.43, 0.032, 6, 16, Math.PI * 0.6),
         mainMat,
       );
       padBand.rotation.z = Math.PI * 0.2;
       padBand.position.y = 0.88 + topOffsetY * 0.5;
 
-      const cupGeo = new THREE.CylinderGeometry(0.18, 0.16, 0.13, 18);
-      const cushionGeo = new THREE.TorusGeometry(0.16, 0.045, 8, 18);
-      const ledRingGeo = new THREE.TorusGeometry(0.12, 0.018, 8, 20);
+      const cupGeo = new THREE.CylinderGeometry(0.18, 0.16, 0.13, 14);
+      const cushionGeo = new THREE.TorusGeometry(0.16, 0.045, 6, 14);
+      const ledRingGeo = new THREE.TorusGeometry(0.12, 0.018, 6, 16);
 
       for (const side of [-1, 1]) {
         const cup = new THREE.Mesh(cupGeo, titaniumMat);
@@ -322,11 +320,11 @@ function buildHatMesh(
         g.add(cup, cushion, led);
       }
 
-      const micArm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.34, 8), titaniumMat);
+      const micArm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.34, 6), titaniumMat);
       micArm.rotation.x = Math.PI / 2.2;
       micArm.rotation.z = -0.4;
       micArm.position.set(-0.32, 0.72 + topOffsetY * 0.5, 0.26);
-      const micTip = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), glowMat);
+      const micTip = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), glowMat);
       micTip.position.set(-0.19, 0.68 + topOffsetY * 0.5, 0.41);
       g.add(band, padBand, micArm, micTip);
       break;
@@ -341,9 +339,9 @@ function buildHatMesh(
         clearcoat: 0.5,
       });
       const yBase = 1.24 + topOffsetY;
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.14, 16), goldMat);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.14, 14), goldMat);
       band.position.y = yBase;
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.032, 8, 24), goldMat);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.032, 6, 18), goldMat);
       rim.rotation.x = Math.PI / 2;
       rim.position.y = yBase - 0.06;
       g.add(band, rim);
@@ -381,19 +379,17 @@ function buildHatMesh(
     }
     case 'halo': {
       const yHalo = 1.44 + topOffsetY;
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.042, 12, 32), glowMat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.042, 8, 24), glowMat);
       ring.rotation.x = Math.PI / 2;
       ring.position.y = yHalo;
-      const outer = new THREE.Mesh(
-        new THREE.TorusGeometry(0.44, 0.016, 8, 32),
-        ceramicMat,
-      );
+      const outer = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.016, 6, 24), ceramicMat);
       outer.rotation.x = Math.PI / 2;
       outer.position.y = yHalo;
       g.add(ring, outer);
+      const nodeGeo = new THREE.OctahedronGeometry(0.055, 0);
       for (let i = 0; i < 4; i++) {
         const a = (Math.PI / 2) * i;
-        const node = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), glowMat);
+        const node = new THREE.Mesh(nodeGeo, glowMat);
         node.position.set(Math.cos(a) * 0.44, yHalo, Math.sin(a) * 0.44);
         g.add(node);
       }
@@ -411,11 +407,12 @@ function buildHatMesh(
       const mount = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.12), titaniumMat);
       mount.position.set(0, yCrest - 0.04, 0.24);
       const bladeGeo = new THREE.BoxGeometry(0.075, 0.46, 0.05);
+      const subGeo = new THREE.BoxGeometry(0.05, 0.26, 0.04);
       for (const side of [-1, 1]) {
         const blade = new THREE.Mesh(bladeGeo, goldMat);
         blade.position.set(side * 0.22, yCrest + 0.16, 0.25);
         blade.rotation.z = -side * 0.62;
-        const subBlade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.26, 0.04), ceramicMat);
+        const subBlade = new THREE.Mesh(subGeo, ceramicMat);
         subBlade.position.set(side * 0.14, yCrest + 0.1, 0.28);
         subBlade.rotation.z = -side * 0.35;
         g.add(blade, subBlade);
@@ -427,18 +424,21 @@ function buildHatMesh(
     }
     case 'horns': {
       const yHorn = 1.22 + topOffsetY;
+      const baseGeo = new THREE.CylinderGeometry(0.07, 0.1, 0.22, 8);
+      const bandGeo = new THREE.TorusGeometry(0.075, 0.022, 6, 12);
+      const tipGeo = new THREE.ConeGeometry(0.068, 0.28, 8);
       for (const side of [-1, 1]) {
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.22, 10), titaniumMat);
+        const base = new THREE.Mesh(baseGeo, titaniumMat);
         base.position.set(side * 0.27, yHorn, 0.08);
         base.rotation.z = -side * 0.55;
         base.rotation.x = 0.2;
 
-        const band = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.022, 8, 16), glowMat);
+        const band = new THREE.Mesh(bandGeo, glowMat);
         band.position.set(side * 0.33, yHorn + 0.09, 0.11);
         band.rotation.y = side * 0.4;
         band.rotation.x = Math.PI / 2;
 
-        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.28, 10), mainMat);
+        const tip = new THREE.Mesh(tipGeo, mainMat);
         tip.position.set(side * 0.38, yHorn + 0.22, 0.14);
         tip.rotation.z = -side * 0.24;
         tip.rotation.x = 0.32;
@@ -448,21 +448,22 @@ function buildHatMesh(
     }
     case 'wings': {
       const yWing = 0.88;
+      const strutGeo = new THREE.BoxGeometry(0.54, 0.07, 0.07);
+      const feathers = [
+        { len: 0.62, y: 0.14, rot: 0.34, mat: ceramicMat },
+        { len: 0.52, y: 0.02, rot: 0.18, mat: glowMat },
+        { len: 0.4, y: -0.1, rot: 0.04, mat: mainMat },
+      ];
       for (const side of [-1, 1]) {
         const wingGroup = new THREE.Group();
         wingGroup.position.set(side * 0.28, yWing, -0.34);
         wingGroup.rotation.y = side * 0.32;
 
-        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.07, 0.07), titaniumMat);
+        const strut = new THREE.Mesh(strutGeo, titaniumMat);
         strut.position.set(side * 0.24, 0.08, 0);
         strut.rotation.z = side * 0.24;
         wingGroup.add(strut);
 
-        const feathers = [
-          { len: 0.62, y: 0.14, rot: 0.34, mat: ceramicMat },
-          { len: 0.52, y: 0.02, rot: 0.18, mat: glowMat },
-          { len: 0.4, y: -0.1, rot: 0.04, mat: mainMat },
-        ];
         feathers.forEach((f, idx) => {
           const blade = new THREE.Mesh(new THREE.BoxGeometry(f.len, 0.09, 0.03), f.mat);
           blade.position.set(side * (0.28 + idx * 0.02), f.y, -idx * 0.02);
@@ -545,14 +546,14 @@ function buildChassisMesh(
 
   const addCurvedVisor = (y: number, z: number, radius: number, height: number) => {
     const bezel = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius + 0.012, radius + 0.012, height + 0.06, 20, 1, true, -0.78, 1.56),
+      new THREE.CylinderGeometry(radius + 0.012, radius + 0.012, height + 0.06, 16, 1, true, -0.78, 1.56),
       titaniumMat,
     );
     bezel.position.set(0, y, z - radius + 0.09);
     g.add(bezel);
 
     const screen = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius + 0.022, radius + 0.022, height, 20, 1, true, -0.72, 1.44),
+      new THREE.CylinderGeometry(radius + 0.022, radius + 0.022, height, 16, 1, true, -0.72, 1.44),
       visorMat,
     );
     screen.position.set(0, y, z - radius + 0.095);
@@ -600,10 +601,12 @@ function buildChassisMesh(
     const pack = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.48, 0.24), titaniumMat);
     pack.position.set(0, 0.82, -0.4);
     g.add(pack);
+    const nozzleGeo = new THREE.CylinderGeometry(0.08, 0.11, 0.16, 8);
+    const flameGeo = new THREE.ConeGeometry(0.08, 0.28, 8);
     for (const side of [-1, 1]) {
-      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.16, 10), ceramicMat);
+      const nozzle = new THREE.Mesh(nozzleGeo, ceramicMat);
       nozzle.position.set(side * 0.16, 0.56, -0.42);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.28, 10), flameMat.clone());
+      const flame = new THREE.Mesh(flameGeo, flameMat);
       flame.rotation.x = Math.PI;
       flame.position.set(side * 0.16, 0.36, -0.42);
       g.add(nozzle, flame);
@@ -626,23 +629,23 @@ function buildChassisMesh(
 
     addCurvedVisor(0.92, 0.33, 0.42, 0.28);
   } else if (chassis === 'aero') {
-    const upperShell = new THREE.Mesh(new THREE.SphereGeometry(0.45, 24, 20), armorMat);
+    const upperShell = new THREE.Mesh(new THREE.SphereGeometry(0.45, 18, 16), armorMat);
     upperShell.scale.set(1.04, 1.08, 1.06);
     upperShell.position.y = 0.84;
     upperShell.castShadow = true;
 
-    const collarRing = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.055, 10, 28), ceramicMat);
+    const collarRing = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.055, 8, 22), ceramicMat);
     collarRing.rotation.x = Math.PI / 2;
     collarRing.position.y = 0.56;
 
-    const lowerTurbine = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.18, 0.26, 18), titaniumMat);
+    const lowerTurbine = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.18, 0.26, 14), titaniumMat);
     lowerTurbine.position.y = 0.42;
 
-    const turbineRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 8, 24), glowMat);
+    const turbineRing = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 6, 18), glowMat);
     turbineRing.rotation.x = Math.PI / 2;
     turbineRing.position.y = 0.29;
 
-    const mainFlame = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 14), flameMat.clone());
+    const mainFlame = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 10), flameMat);
     mainFlame.rotation.x = Math.PI;
     mainFlame.position.y = 0.1;
     thrusterFlames.push(mainFlame);
@@ -663,8 +666,8 @@ function buildChassisMesh(
 
       const pod = new THREE.Group();
       pod.position.set(side * 0.54, 0.54, 0.2);
-      const podMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.12, 8, 12), armorMat);
-      const podTip = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), ceramicMat);
+      const podMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.12, 6, 10), armorMat);
+      const podTip = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), ceramicMat);
       podTip.position.y = -0.1;
       pod.add(podMesh, podTip);
       g.add(pod);
@@ -674,24 +677,24 @@ function buildChassisMesh(
 
     addCurvedVisor(0.88, 0.42, 0.46, 0.27);
   } else {
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.43, 24, 20), ceramicMat);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.43, 18, 16), ceramicMat);
     head.scale.set(1.06, 0.96, 1.02);
     head.position.y = 0.96;
     head.castShadow = true;
 
     const hood = new THREE.Mesh(
-      new THREE.SphereGeometry(0.445, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      new THREE.SphereGeometry(0.445, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.58),
       armorMat,
     );
     hood.scale.set(1.06, 0.98, 1.04);
     hood.position.y = 0.98;
     hood.rotation.x = -0.25;
 
-    const neckRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.05, 8, 20), titaniumMat);
+    const neckRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.05, 6, 16), titaniumMat);
     neckRing.rotation.x = Math.PI / 2;
     neckRing.position.y = 0.62;
 
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.22, 10, 18), armorMat);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.22, 8, 14), armorMat);
     torso.position.y = 0.44;
     torso.castShadow = true;
 
@@ -699,7 +702,7 @@ function buildChassisMesh(
     chestBadge.rotation.x = Math.PI / 2;
     chestBadge.position.set(0, 0.48, 0.27);
 
-    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.035, 8, 20), ceramicMat);
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.035, 6, 16), ceramicMat);
     belt.rotation.x = Math.PI / 2;
     belt.position.y = 0.34;
 
@@ -711,10 +714,12 @@ function buildChassisMesh(
     jetTrim.position.set(0, 0.62, -0.31);
     g.add(jetpack, jetTrim);
 
+    const nozzleGeo = new THREE.CylinderGeometry(0.055, 0.075, 0.12, 8);
+    const flameGeo = new THREE.ConeGeometry(0.06, 0.22, 8);
     for (const side of [-1, 1]) {
-      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.12, 10), titaniumMat);
+      const nozzle = new THREE.Mesh(nozzleGeo, titaniumMat);
       nozzle.position.set(side * 0.11, 0.33, -0.33);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.22, 10), flameMat.clone());
+      const flame = new THREE.Mesh(flameGeo, flameMat);
       flame.rotation.x = Math.PI;
       flame.position.set(side * 0.11, 0.18, -0.33);
       g.add(nozzle, flame);
@@ -724,9 +729,9 @@ function buildChassisMesh(
     for (const side of [-1, 1]) {
       const armPivot = new THREE.Group();
       armPivot.position.set(side * 0.35, 0.55, 0);
-      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.18, 6, 10), ceramicMat);
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.18, 6, 8), ceramicMat);
       upper.position.y = -0.12;
-      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 12), armorMat);
+      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), armorMat);
       glove.position.set(0, -0.26, 0.03);
       armPivot.add(upper, glove);
       g.add(armPivot);
@@ -737,7 +742,7 @@ function buildChassisMesh(
     for (const side of [-1, 1]) {
       const foot = new THREE.Group();
       foot.position.set(side * 0.16, 0.14, 0.03);
-      const sneaker = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.14, 8, 12), ceramicMat);
+      const sneaker = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.14, 6, 10), ceramicMat);
       sneaker.rotation.x = Math.PI / 2;
       const sole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.3), glowMat);
       sole.position.y = -0.09;
@@ -776,14 +781,14 @@ function createPowerUpMesh(kind: PowerUpKind): THREE.Group {
   }
 
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.56, 0.04, 10, 28),
+    new THREE.TorusGeometry(0.56, 0.04, 8, 22),
     new THREE.MeshBasicMaterial({ color, toneMapped: false }),
   );
   ring.rotation.x = Math.PI / 2;
   g.add(ring);
 
   const ring2 = new THREE.Mesh(
-    new THREE.TorusGeometry(0.46, 0.02, 8, 24),
+    new THREE.TorusGeometry(0.46, 0.02, 6, 18),
     new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.65 }),
   );
   ring2.rotation.y = Math.PI / 3;
@@ -845,7 +850,7 @@ function createSkyDomeMesh(): { mesh: THREE.Mesh; uniforms: Record<string, THREE
     `,
   });
 
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(125, 32, 24), mat);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(125, 24, 18), mat);
   return { mesh, uniforms };
 }
 
@@ -863,36 +868,55 @@ export class Scene3D {
   private rimLight!: THREE.DirectionalLight;
   private skyDomeUniforms!: Record<string, THREE.IUniform>;
 
-  private tileMeshes = new Map<number, THREE.Mesh>();
-  private tileMaterials = new Map<number, THREE.MeshStandardMaterial>();
-  private tileLayoutKey = '';
+  // 5 InstancedMesh draw-call buckets replace 183 individual tile meshes + 183 materials!
+  private tileSolidInst!: THREE.InstancedMesh;
+  private tileGhostInst!: THREE.InstancedMesh;
+  private tileCrackInst!: THREE.InstancedMesh;
+  private tileFallInst!: THREE.InstancedMesh;
+  private tileBounceInst!: THREE.InstancedMesh;
+  private tileBounceMat!: THREE.MeshStandardMaterial;
+  private tileCrackMat!: THREE.MeshStandardMaterial;
+
   private activeStageTheme: StageId | null = null;
+  private deckColorCache: THREE.Color[] = [
+    new THREE.Color(0x0ea5e9),
+    new THREE.Color(0x6366f1),
+    new THREE.Color(0xf59e0b),
+  ];
 
   private botVisuals = new Map<string, BotVisual>();
   private shardMeshes = new Map<number, THREE.Mesh>();
   private powerUpMeshes = new Map<number, THREE.Group>();
   private meteorVisuals = new Map<number, MeteorVisual>();
 
-  private cloudGroup = new THREE.Group();
+  // 1 InstancedMesh for entire Cloud Sea (~110 puffs -> 1 draw call!)
+  private cloudInst!: THREE.InstancedMesh;
   private cloudMat!: THREE.MeshStandardMaterial;
+  // 1 InstancedMesh for all 32 Stratosphere Wind Streaks (32 -> 1 draw call!)
+  private windInst!: THREE.InstancedMesh;
+  private windData: Array<{ x: number; y: number; z: number; speed: number }> = [];
+
   private skyRings: THREE.Mesh[] = [];
   private spotlightBeams: THREE.Mesh[] = [];
   private pylonStripMats: THREE.MeshStandardMaterial[] = [];
   private starField!: THREE.Points;
 
-  private particles: BurstParticle[] = [];
+  // Pooled zero-GC InstancedMesh particles & confetti!
+  private burstInst!: THREE.InstancedMesh;
+  private burstPool: PooledParticle[] = [];
+  private confettiInst!: THREE.InstancedMesh;
+  private confettiPool: PooledParticle[] = [];
+
   private shockwaves: ShockwaveRing[] = [];
   private popups: FloatingPopup[] = [];
   private trailRings: TrailRing[] = [];
-  private windStreaks: WindStreak[] = [];
+
   private lobbyPedestal = new THREE.Group();
   private lobbyPedestalInner!: THREE.Mesh;
   private lobbyPedestalOuter!: THREE.Mesh;
 
-  private particleGeo = new THREE.OctahedronGeometry(0.15, 0);
-  private confettiGeo = new THREE.BoxGeometry(0.18, 0.04, 0.12);
-  private shockwaveGeo = new THREE.RingGeometry(0.45, 0.7, 28);
-  private trailGeo = new THREE.TorusGeometry(0.42, 0.032, 6, 18);
+  private shockwaveGeo = new THREE.RingGeometry(0.45, 0.7, 24);
+  private trailGeo = new THREE.TorusGeometry(0.42, 0.032, 6, 16);
   private shardGeo = new THREE.OctahedronGeometry(0.4, 0);
   private shardMat = new THREE.MeshStandardMaterial({
     color: 0x7dd3fc,
@@ -902,7 +926,7 @@ export class Scene3D {
     roughness: 0.12,
     toneMapped: false,
   });
-  private meteorGeo = new THREE.DodecahedronGeometry(0.68, 1);
+  private meteorGeo = new THREE.DodecahedronGeometry(0.68, 0);
   private meteorMat = new THREE.MeshStandardMaterial({
     color: 0xff5a1f,
     emissive: 0xff2a00,
@@ -910,6 +934,13 @@ export class Scene3D {
     roughness: 0.35,
     toneMapped: false,
   });
+
+  // Pre-allocated scratch objects -> ZERO GC allocations per frame!
+  private dummy = new THREE.Object3D();
+  private tmpColor = new THREE.Color();
+  private tmpVec = new THREE.Vector3();
+  private readonly scorchColor = new THREE.Color(0x161a2b);
+  private readonly bounceColor = new THREE.Color(0x10b981);
 
   private camTargetPos = new THREE.Vector3(0, 22, 18);
   private camCurrentPos = new THREE.Vector3(0, 22, 18);
@@ -929,7 +960,8 @@ export class Scene3D {
       alpha: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    // Cap pixelRatio at 1.5 for crisp visuals with up to 44% less GPU fragment load on HiDPI displays
+    this.renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
@@ -960,6 +992,8 @@ export class Scene3D {
     this.renderer.setSize(width, height);
 
     this.setupLights();
+    this.setupInstancedTiles();
+    this.setupParticlePools();
     this.setupSkyStadium();
     this.setupPostProcessing(width, height);
   }
@@ -982,8 +1016,9 @@ export class Scene3D {
     try {
       const composer = new EffectComposer(this.renderer);
       composer.addPass(new RenderPass(this.scene, this.camera));
+      // Half-resolution bloom: identical smooth halo at 25% of the GPU fill-rate!
       const bloom = new UnrealBloomPass(
-        new THREE.Vector2(width, height),
+        new THREE.Vector2(Math.max(160, width >> 1), Math.max(160, height >> 1)),
         0.24,
         0.38,
         0.98,
@@ -1005,8 +1040,9 @@ export class Scene3D {
     this.keyLight = new THREE.DirectionalLight(0xf8fcff, 1.55);
     this.keyLight.position.set(14, 30, 16);
     this.keyLight.castShadow = true;
-    this.keyLight.shadow.mapSize.width = 1024;
-    this.keyLight.shadow.mapSize.height = 1024;
+    // 512x512 PCF soft shadow is 4x faster and matches stylized bot aesthetics cleanly
+    this.keyLight.shadow.mapSize.width = 512;
+    this.keyLight.shadow.mapSize.height = 512;
     this.keyLight.shadow.camera.near = 6;
     this.keyLight.shadow.camera.far = 64;
     const d = 14;
@@ -1014,7 +1050,7 @@ export class Scene3D {
     this.keyLight.shadow.camera.right = d;
     this.keyLight.shadow.camera.top = d;
     this.keyLight.shadow.camera.bottom = -d;
-    this.keyLight.shadow.bias = -0.0008;
+    this.keyLight.shadow.bias = -0.001;
     this.scene.add(this.keyLight);
 
     this.rimLight = new THREE.DirectionalLight(0x00aeef, 1.15);
@@ -1026,12 +1062,135 @@ export class Scene3D {
     this.scene.add(underGlow);
   }
 
+  private setupInstancedTiles(): void {
+    const solidMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: this.textures.hexTopMap,
+      roughnessMap: this.textures.hexTopRoughness,
+      bumpMap: this.textures.hexTopBump,
+      bumpScale: 0.025,
+      emissive: 0x0b162a,
+      emissiveIntensity: 0.35,
+      roughness: 0.42,
+      metalness: 0.34,
+    });
+
+    const ghostMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: this.textures.hexTopMap,
+      roughness: 0.45,
+      metalness: 0.25,
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+    });
+
+    this.tileCrackMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: this.textures.hexTopMap,
+      emissive: 0xff6a1a,
+      emissiveMap: this.textures.hexCrackEmissive,
+      emissiveIntensity: 1.4,
+      roughness: 0.48,
+      metalness: 0.25,
+    });
+
+    const fallMat = new THREE.MeshStandardMaterial({
+      color: 0x1b2234,
+      map: this.textures.hexTopMap,
+      emissive: 0xff3b1f,
+      emissiveMap: this.textures.hexCrackEmissive,
+      emissiveIntensity: 0.95,
+      roughness: 0.55,
+      metalness: 0.2,
+    });
+
+    this.tileBounceMat = new THREE.MeshStandardMaterial({
+      color: 0x10b981,
+      map: this.textures.bouncePadMap,
+      emissive: 0x34d399,
+      emissiveMap: this.textures.bouncePadEmissive,
+      emissiveIntensity: 1.05,
+      roughness: 0.22,
+      metalness: 0.25,
+    });
+
+    const makeInst = (mat: THREE.Material, max: number, recvShadow: boolean): THREE.InstancedMesh => {
+      const inst = new THREE.InstancedMesh(this.sharedHexGeo, mat, max);
+      inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      inst.frustumCulled = false;
+      inst.receiveShadow = recvShadow;
+      inst.count = 0;
+      this.scene.add(inst);
+      return inst;
+    };
+
+    this.tileSolidInst = makeInst(solidMat, MAX_TILES, true);
+    this.tileGhostInst = makeInst(ghostMat, MAX_TILES, false);
+    this.tileCrackInst = makeInst(this.tileCrackMat, MAX_TILES, false);
+    this.tileFallInst = makeInst(fallMat, MAX_TILES, false);
+    this.tileBounceInst = makeInst(this.tileBounceMat, 24, true);
+  }
+
+  private setupParticlePools(): void {
+    const burstGeo = new THREE.OctahedronGeometry(0.15, 0);
+    const burstMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      toneMapped: false,
+    });
+    this.burstInst = new THREE.InstancedMesh(burstGeo, burstMat, MAX_BURST_PARTICLES);
+    this.burstInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.burstInst.frustumCulled = false;
+    this.burstInst.count = 0;
+    this.scene.add(this.burstInst);
+    for (let i = 0; i < MAX_BURST_PARTICLES; i++) {
+      this.burstPool.push({
+        active: false,
+        x: 0,
+        y: 0,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        rx: 0,
+        ry: 0,
+        ageMs: 0,
+        lifeMs: 400,
+        colorHex: 0xffffff,
+      });
+    }
+
+    const confettiGeo = new THREE.BoxGeometry(0.18, 0.04, 0.12);
+    const confettiMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    this.confettiInst = new THREE.InstancedMesh(confettiGeo, confettiMat, MAX_CONFETTI);
+    this.confettiInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.confettiInst.frustumCulled = false;
+    this.confettiInst.count = 0;
+    this.scene.add(this.confettiInst);
+    for (let i = 0; i < MAX_CONFETTI; i++) {
+      this.confettiPool.push({
+        active: false,
+        x: 0,
+        y: 0,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        rx: 0,
+        ry: 0,
+        ageMs: 0,
+        lifeMs: 1400,
+        colorHex: 0xffffff,
+      });
+    }
+  }
+
   private setupSkyStadium(): void {
     const dome = createSkyDomeMesh();
     this.skyDomeUniforms = dome.uniforms;
     this.scene.add(dome.mesh);
 
-    const starCount = 280;
+    const starCount = 240;
     const starPositions = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
       const theta = Math.random() * Math.PI * 2;
@@ -1059,8 +1218,14 @@ export class Scene3D {
       roughness: 0.25,
       metalness: 0.72,
     });
-    const beamGeo = new THREE.ConeGeometry(4.2, 24, 20, 1, true);
+    const beamGeo = new THREE.ConeGeometry(4.2, 24, 16, 1, true);
     beamGeo.translate(0, -12, 0);
+    const towerGeo = new THREE.CylinderGeometry(0.48, 0.85, 25, 6);
+    const collar1Geo = new THREE.CylinderGeometry(0.92, 0.92, 0.45, 6);
+    const collar2Geo = new THREE.CylinderGeometry(0.84, 0.84, 0.45, 6);
+    const stripGeo = new THREE.BoxGeometry(0.16, 21, 0.14);
+    const emitterGeo = new THREE.TorusGeometry(0.95, 0.08, 6, 18);
+    const beaconGeo = new THREE.OctahedronGeometry(0.45, 0);
 
     for (let i = 0; i < 4; i++) {
       const ang = (Math.PI / 2) * i + Math.PI / 4;
@@ -1072,10 +1237,10 @@ export class Scene3D {
       pylon.position.set(px, 4.5, pz);
       pylon.lookAt(0, 4.5, 0);
 
-      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.85, 25, 6), pylonBodyMat);
-      const collar1 = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.45, 6), pylonTrimMat);
+      const tower = new THREE.Mesh(towerGeo, pylonBodyMat);
+      const collar1 = new THREE.Mesh(collar1Geo, pylonTrimMat);
       collar1.position.y = 6.5;
-      const collar2 = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.84, 0.45, 6), pylonTrimMat);
+      const collar2 = new THREE.Mesh(collar2Geo, pylonTrimMat);
       collar2.position.y = 0.8;
 
       const stripMat = new THREE.MeshStandardMaterial({
@@ -1086,14 +1251,14 @@ export class Scene3D {
       });
       this.pylonStripMats.push(stripMat);
 
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 21, 0.14), stripMat);
+      const strip = new THREE.Mesh(stripGeo, stripMat);
       strip.position.z = 0.62;
 
-      const emitterRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.08, 8, 24), stripMat);
+      const emitterRing = new THREE.Mesh(emitterGeo, stripMat);
       emitterRing.rotation.x = Math.PI / 2;
       emitterRing.position.y = 12.6;
 
-      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), stripMat);
+      const beacon = new THREE.Mesh(beaconGeo, stripMat);
       beacon.position.y = 13.4;
 
       pylon.add(tower, collar1, collar2, strip, emitterRing, beacon);
@@ -1115,6 +1280,7 @@ export class Scene3D {
       this.spotlightBeams.push(beam);
     }
 
+    // Instanced Cloud Sea (1 single draw call instead of ~110!)
     this.cloudMat = new THREE.MeshStandardMaterial({
       color: 0x3b6ca8,
       emissive: 0x10284c,
@@ -1124,29 +1290,34 @@ export class Scene3D {
       transparent: true,
       opacity: 0.78,
     });
-    const puffGeo = new THREE.IcosahedronGeometry(1, 2);
-
-    for (let i = 0; i < 30; i++) {
-      const cluster = new THREE.Group();
-      const angle = (i / 30) * Math.PI * 2 + (i % 3) * 0.25;
-      const dist = 11 + (i % 5) * 7.2;
-      const y = -8.5 - (i % 4) * 2.4;
-      cluster.position.set(Math.cos(angle) * dist, y, Math.sin(angle) * dist);
-
-      const puffs = 3 + (i % 3);
-      for (let p = 0; p < puffs; p++) {
-        const mesh = new THREE.Mesh(puffGeo, this.cloudMat);
+    const puffGeo = new THREE.IcosahedronGeometry(1, 1);
+    const totalPuffs = 96;
+    this.cloudInst = new THREE.InstancedMesh(puffGeo, this.cloudMat, totalPuffs);
+    let idx = 0;
+    for (let i = 0; i < 24 && idx < totalPuffs; i++) {
+      const angle = (i / 24) * Math.PI * 2 + (i % 3) * 0.25;
+      const dist = 11.5 + (i % 5) * 7.0;
+      const cx = Math.cos(angle) * dist;
+      const cy = -8.5 - (i % 4) * 2.4;
+      const cz = Math.sin(angle) * dist;
+      for (let p = 0; p < 4 && idx < totalPuffs; p++) {
         const s = 2.0 + ((i + p) % 3) * 1.1;
-        mesh.scale.set(s * 1.6, s * 0.52, s * 1.25);
-        mesh.position.set((p - 1.2) * 2.1, (p % 2) * 0.55, (((p * 7) % 3) - 1) * 0.9);
-        cluster.add(mesh);
+        this.dummy.position.set(
+          cx + (p - 1.5) * 2.1,
+          cy + (p % 2) * 0.55,
+          cz + (((p * 7) % 3) - 1) * 0.9,
+        );
+        this.dummy.rotation.set(0, (i + p) * 0.4, 0);
+        this.dummy.scale.set(s * 1.6, s * 0.52, s * 1.25);
+        this.dummy.updateMatrix();
+        this.cloudInst.setMatrixAt(idx++, this.dummy.matrix);
       }
-      this.cloudGroup.add(cluster);
     }
-    this.scene.add(this.cloudGroup);
+    this.cloudInst.instanceMatrix.needsUpdate = true;
+    this.scene.add(this.cloudInst);
 
-    DECK_HEIGHTS.forEach((h, idx) => {
-      const ringGeo = new THREE.TorusGeometry(12.2 + idx * 0.75, 0.055, 8, 72);
+    DECK_HEIGHTS.forEach((h, i) => {
+      const ringGeo = new THREE.TorusGeometry(12.2 + i * 0.75, 0.055, 6, 56);
       const ringMat = new THREE.MeshBasicMaterial({
         color: 0x00aeef,
         transparent: true,
@@ -1159,7 +1330,7 @@ export class Scene3D {
       this.skyRings.push(ring);
     });
 
-    // 6. Rising Stratosphere Wind Streaks around the stadium perimeter
+    // Instanced Stratosphere Wind Streaks (1 single draw call instead of 32!)
     const streakGeo = new THREE.BoxGeometry(0.045, 2.2, 0.045);
     const streakMat = new THREE.MeshBasicMaterial({
       color: 0xe0f2fe,
@@ -1167,25 +1338,24 @@ export class Scene3D {
       opacity: 0.22,
       depthWrite: false,
     });
-    for (let i = 0; i < 34; i++) {
-      const ang = (i / 34) * Math.PI * 2 + (i % 5) * 0.13;
+    this.windInst = new THREE.InstancedMesh(streakGeo, streakMat, WIND_COUNT);
+    this.windInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.windInst.frustumCulled = false;
+    for (let i = 0; i < WIND_COUNT; i++) {
+      const ang = (i / WIND_COUNT) * Math.PI * 2 + (i % 5) * 0.13;
       const rad = 11.2 + (i % 6) * 2.1;
-      const bx = Math.cos(ang) * rad;
-      const bz = Math.sin(ang) * rad;
-      const mesh = new THREE.Mesh(streakGeo, streakMat);
-      mesh.position.set(bx, -10 + Math.random() * 28, bz);
-      this.scene.add(mesh);
-      this.windStreaks.push({
-        mesh,
+      this.windData.push({
+        x: Math.cos(ang) * rad,
+        y: -10 + Math.random() * 28,
+        z: Math.sin(ang) * rad,
         speed: 2.2 + (i % 5) * 0.85,
-        baseX: bx,
-        baseZ: bz,
       });
     }
+    this.scene.add(this.windInst);
 
-    // 7. Holographic Turntable Pedestal Emitter (visible under showcased bot in Hangar Lobby)
+    // Holographic Turntable Pedestal Emitter
     this.lobbyPedestalInner = new THREE.Mesh(
-      new THREE.RingGeometry(0.72, 0.8, 32),
+      new THREE.RingGeometry(0.72, 0.8, 28),
       new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
         side: THREE.DoubleSide,
@@ -1233,6 +1403,10 @@ export class Scene3D {
     this.cloudMat.color.setHex(theme.cloudHex);
     this.cloudMat.emissive.setHex(theme.cloudEmissiveHex);
 
+    for (let i = 0; i < 3; i++) {
+      this.deckColorCache[i].set(theme.deckColors[i]);
+    }
+
     for (const m of this.pylonStripMats) {
       m.color.setHex(theme.beamHex);
       m.emissive.setHex(theme.beamHex);
@@ -1255,7 +1429,7 @@ export class Scene3D {
       this.composer.setSize(w, h);
     }
     if (this.bloomPass) {
-      this.bloomPass.setSize(w, h);
+      this.bloomPass.setSize(Math.max(160, w >> 1), Math.max(160, h >> 1));
     }
   }
 
@@ -1266,7 +1440,7 @@ export class Scene3D {
       const attacker = snapshot.bots.find((b) => b.id === event.attackerId);
       if (attacker?.isHuman || victim?.isHuman) this.fovKick = Math.max(this.fovKick, 3.2);
       if (victim) {
-        this.spawnBurst(victim.x, victim.y + 0.6, victim.z, 0xfacc15, 14);
+        this.spawnBurst(victim.x, victim.y + 0.6, victim.z, 0xfacc15, 12);
         this.spawnShockwave(victim.x, victim.y + 0.15, victim.z, 0xfacc15, 2.8);
         this.spawnPopup(
           victim.x,
@@ -1281,28 +1455,29 @@ export class Scene3D {
     } else if (event.type === 'bounce') {
       const bot = snapshot.bots.find((b) => b.id === event.botId);
       if (bot?.isHuman) this.fovKick = Math.max(this.fovKick, 4.8);
-      this.spawnBurst(event.x, event.y + 0.2, event.z, 0x10b981, 16);
+      this.spawnBurst(event.x, event.y + 0.2, event.z, 0x10b981, 14);
       this.spawnShockwave(event.x, event.y + 0.08, event.z, 0x10b981, 3.0);
       this.spawnPopup(event.x, event.y + 1.6, event.z, 'UPDRAFT!', '#34D399');
     } else if (event.type === 'shard') {
-      this.spawnBurst(event.x, event.y, event.z, 0x7dd3fc, 14);
+      this.spawnBurst(event.x, event.y, event.z, 0x7dd3fc, 12);
       this.spawnPopup(event.x, event.y + 1.2, event.z, '+250 SHARD', '#7DD3FC');
     } else if (event.type === 'powerup') {
       const hex = event.kind === 'shield' ? 0x00aeef : event.kind === 'turbo' ? 0xfacc15 : 0x67e8f9;
       const css = event.kind === 'shield' ? '#38BDF8' : event.kind === 'turbo' ? '#FACC15' : '#67E8F9';
-      const label = event.kind === 'shield' ? 'SHIELD +120' : event.kind === 'turbo' ? 'TURBO +120' : 'CRYO +120';
-      this.spawnBurst(event.x, event.y, event.z, hex, 16);
+      const label =
+        event.kind === 'shield' ? 'SHIELD +120' : event.kind === 'turbo' ? 'TURBO +120' : 'CRYO +120';
+      this.spawnBurst(event.x, event.y, event.z, hex, 14);
       this.spawnShockwave(event.x, event.y - 0.4, event.z, hex, 2.6);
       this.spawnPopup(event.x, event.y + 1.3, event.z, label, css);
     } else if (event.type === 'meteor_impact') {
       this.shakeMs = 260;
-      this.spawnBurst(event.x, event.y + 0.3, event.z, 0xff5a1f, 22);
+      this.spawnBurst(event.x, event.y + 0.3, event.z, 0xff5a1f, 18);
       this.spawnShockwave(event.x, event.y + 0.1, event.z, 0xff3b5c, 4.2);
     } else if (event.type === 'dash') {
       const bot = snapshot.bots.find((b) => b.id === event.botId);
       if (bot) {
         if (bot.isHuman) this.fovKick = Math.max(this.fovKick, 4.2);
-        this.spawnBurst(bot.x, bot.y + 0.4, bot.z, new THREE.Color(bot.colorHex).getHex(), 9);
+        this.spawnBurst(bot.x, bot.y + 0.4, bot.z, this.tmpColor.set(bot.colorHex).getHex(), 8);
       }
     } else if (event.type === 'eliminated') {
       this.shakeMs = 220;
@@ -1342,27 +1517,6 @@ export class Scene3D {
     this.trailRings.push({ mesh, ageMs: 0, lifeMs: 260 });
   }
 
-  private spawnConfetti(x: number, y: number, z: number): void {
-    const palette = [0x00aeef, 0xfacc15, 0xec4899, 0x10b981, 0xf8fafc, 0xa855f7];
-    for (let i = 0; i < 48; i++) {
-      const col = palette[i % palette.length];
-      const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 1 });
-      const mesh = new THREE.Mesh(this.confettiGeo, mat);
-      mesh.position.set(x, y, z);
-      this.scene.add(mesh);
-      const a = Math.random() * Math.PI * 2;
-      const spd = 2.0 + Math.random() * 5.2;
-      this.particles.push({
-        mesh,
-        vx: Math.cos(a) * spd,
-        vy: 5.5 + Math.random() * 5.5,
-        vz: Math.sin(a) * spd,
-        ageMs: 0,
-        lifeMs: 1400 + Math.random() * 700,
-      });
-    }
-  }
-
   private spawnShockwave(x: number, y: number, z: number, colorHex: number, maxScale: number): void {
     const mat = new THREE.MeshBasicMaterial({
       color: colorHex,
@@ -1380,66 +1534,49 @@ export class Scene3D {
   }
 
   private spawnBurst(x: number, y: number, z: number, colorHex: number, count: number): void {
-    const mat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity: 1,
-      toneMapped: false,
-    });
-    for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(this.particleGeo, mat.clone());
-      mesh.position.set(x, y, z);
-      this.scene.add(mesh);
-      const a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+    let spawned = 0;
+    for (let i = 0; i < this.burstPool.length && spawned < count; i++) {
+      const p = this.burstPool[i];
+      if (p.active) continue;
+      const a = (Math.PI * 2 * spawned) / count + Math.random() * 0.4;
       const spd = 2.6 + Math.random() * 4.2;
-      this.particles.push({
-        mesh,
-        vx: Math.cos(a) * spd,
-        vy: 2.2 + Math.random() * 3.8,
-        vz: Math.sin(a) * spd,
-        ageMs: 0,
-        lifeMs: 420 + Math.random() * 240,
-      });
+      p.active = true;
+      p.x = x;
+      p.y = y;
+      p.z = z;
+      p.vx = Math.cos(a) * spd;
+      p.vy = 2.2 + Math.random() * 3.8;
+      p.vz = Math.sin(a) * spd;
+      p.rx = Math.random() * Math.PI;
+      p.ry = Math.random() * Math.PI;
+      p.ageMs = 0;
+      p.lifeMs = 420 + Math.random() * 240;
+      p.colorHex = colorHex;
+      spawned += 1;
     }
   }
 
-  private ensureTiles(tiles: readonly HexTile[], stage: StageId): void {
-    const key = `${stage}-${tiles.length}`;
-    if (this.tileLayoutKey === key && this.tileMeshes.size === tiles.length) return;
-    this.tileLayoutKey = key;
-
-    for (const m of this.tileMeshes.values()) this.scene.remove(m);
-    for (const mat of this.tileMaterials.values()) mat.dispose();
-    this.tileMeshes.clear();
-    this.tileMaterials.clear();
-
-    const deckColors = getStagePreset(stage).theme.deckColors;
-
-    for (const t of tiles) {
-      const isBounce = t.kind === 'bounce';
-      const baseColor = isBounce ? new THREE.Color(0x10b981) : new THREE.Color(deckColors[t.deck]);
-      const mat = new THREE.MeshStandardMaterial({
-        color: baseColor,
-        map: isBounce ? this.textures.bouncePadMap : this.textures.hexTopMap,
-        roughnessMap: isBounce ? null : this.textures.hexTopRoughness,
-        bumpMap: isBounce ? null : this.textures.hexTopBump,
-        bumpScale: isBounce ? 0 : 0.025,
-        emissive: isBounce ? new THREE.Color(0x34d399) : baseColor.clone().multiplyScalar(0.14),
-        emissiveMap: isBounce ? this.textures.bouncePadEmissive : null,
-        emissiveIntensity: isBounce ? 1.35 : 0.45,
-        roughness: isBounce ? 0.22 : 0.42,
-        metalness: isBounce ? 0.25 : 0.34,
-        transparent: false,
-        opacity: 1,
-      });
-
-      const mesh = new THREE.Mesh(this.sharedHexGeo, mat);
-      mesh.position.set(t.x, t.y, t.z);
-      mesh.receiveShadow = true;
-
-      this.scene.add(mesh);
-      this.tileMeshes.set(t.id, mesh);
-      this.tileMaterials.set(t.id, mat);
+  private spawnConfetti(x: number, y: number, z: number): void {
+    const palette = [0x00aeef, 0xfacc15, 0xec4899, 0x10b981, 0xf8fafc, 0xa855f7];
+    let spawned = 0;
+    for (let i = 0; i < this.confettiPool.length && spawned < 48; i++) {
+      const p = this.confettiPool[i];
+      if (p.active) continue;
+      const a = Math.random() * Math.PI * 2;
+      const spd = 2.0 + Math.random() * 5.2;
+      p.active = true;
+      p.x = x;
+      p.y = y;
+      p.z = z;
+      p.vx = Math.cos(a) * spd;
+      p.vy = 5.5 + Math.random() * 5.5;
+      p.vz = Math.sin(a) * spd;
+      p.rx = Math.random() * Math.PI;
+      p.ry = Math.random() * Math.PI;
+      p.ageMs = 0;
+      p.lifeMs = 1400 + Math.random() * 700;
+      p.colorHex = palette[spawned % palette.length];
+      spawned += 1;
     }
   }
 
@@ -1467,7 +1604,7 @@ export class Scene3D {
       bodyGroup.add(buildHatMesh(bot.hat, bot.chassis, color, accent));
 
       const shieldBubble = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(0.92, 2),
+        new THREE.IcosahedronGeometry(0.92, 1),
         new THREE.MeshBasicMaterial({
           color: 0x38bdf8,
           transparent: true,
@@ -1481,7 +1618,7 @@ export class Scene3D {
       bodyGroup.add(shieldBubble);
 
       const turboRing = new THREE.Mesh(
-        new THREE.TorusGeometry(0.7, 0.045, 8, 28),
+        new THREE.TorusGeometry(0.7, 0.045, 6, 22),
         new THREE.MeshBasicMaterial({ color: 0xfacc15, toneMapped: false }),
       );
       turboRing.rotation.x = Math.PI / 2;
@@ -1490,7 +1627,7 @@ export class Scene3D {
       bodyGroup.add(turboRing);
 
       const cryoRing = new THREE.Mesh(
-        new THREE.TorusGeometry(0.7, 0.045, 8, 6),
+        new THREE.TorusGeometry(0.7, 0.045, 6, 6),
         new THREE.MeshBasicMaterial({ color: 0x67e8f9, toneMapped: false }),
       );
       cryoRing.rotation.x = Math.PI / 2;
@@ -1502,7 +1639,7 @@ export class Scene3D {
       group.add(nameSprite);
 
       const ringDisc = new THREE.Mesh(
-        new THREE.RingGeometry(0.56, 0.68, 32),
+        new THREE.RingGeometry(0.56, 0.68, 24),
         new THREE.MeshBasicMaterial({
           color,
           side: THREE.DoubleSide,
@@ -1563,107 +1700,120 @@ export class Scene3D {
     smoothRemoteLerp = false,
   ): void {
     this.applyStageTheme(snapshot.stage);
-    this.ensureTiles(snapshot.tiles, snapshot.stage);
     this.ensureBots(snapshot.bots);
 
     const dtSec = Math.min(0.05, dtMs / 1000);
-    const deckColors = getStagePreset(snapshot.stage).theme.deckColors;
     const isLobby = snapshot.screen === 'ready';
-
     this.skyDomeUniforms.uTime.value = nowMs * 0.001;
 
+    // 1. Batched InstancedMesh Tiles (183 draw calls -> 5 draw calls, ZERO per-frame allocations!)
     const crackMax = getStagePreset(snapshot.stage).crackMs;
-    // Track lowest alive human altitude so upper-deck tiles fade cleanly instead of blocking the player
-    const aliveHumans = snapshot.bots.filter((b) => b.alive && b.isHuman);
-    const lowestHumanY =
-      (snapshot.screen === 'playing' || snapshot.screen === 'countdown') && aliveHumans.length > 0
-        ? Math.min(...aliveHumans.map((b) => b.y))
-        : DECK_HEIGHTS[0];
-
-    for (const t of snapshot.tiles) {
-      const mesh = this.tileMeshes.get(t.id);
-      const mat = this.tileMaterials.get(t.id);
-      if (!mesh || !mat) continue;
-
-      if (t.state === 'gone') {
-        mesh.visible = false;
-        continue;
+    let lowestHumanY = DECK_HEIGHTS[0];
+    if (snapshot.screen === 'playing' || snapshot.screen === 'countdown') {
+      let foundHuman = false;
+      for (let i = 0; i < snapshot.bots.length; i++) {
+        const b = snapshot.bots[i];
+        if (b.alive && b.isHuman) {
+          if (!foundHuman || b.y < lowestHumanY) {
+            lowestHumanY = b.y;
+            foundHuman = true;
+          }
+        }
       }
+    }
 
-      mesh.visible = true;
+    let solidCount = 0;
+    let ghostCount = 0;
+    let crackCount = 0;
+    let fallCount = 0;
+    let bounceCount = 0;
+
+    this.tileBounceMat.emissiveIntensity = 0.95 + 0.3 * Math.sin(nowMs * 0.008);
+    this.tileCrackMat.emissiveIntensity = 1.25 + 0.35 * Math.sin(nowMs * 0.032);
+
+    for (let i = 0; i < snapshot.tiles.length; i++) {
+      const t = snapshot.tiles[i];
+      if (t.state === 'gone') continue;
+
       const isBounce = t.kind === 'bounce';
       const occludingUpperDeck = t.baseY > lowestHumanY + 2.4 && t.state !== 'falling';
-
-      if (occludingUpperDeck) {
-        if (!mat.transparent) {
-          mat.transparent = true;
-          mat.depthWrite = false;
-          mat.needsUpdate = true;
-        }
-        mat.opacity = 0.2;
-      } else if (mat.transparent) {
-        mat.transparent = false;
-        mat.depthWrite = true;
-        mat.opacity = 1;
-        mat.needsUpdate = true;
-      }
 
       if (t.state === 'cracking') {
         const progress = Math.min(1, Math.max(0, 1 - t.crackTimerMs / crackMax));
         const pulse = 0.5 + 0.5 * Math.sin(nowMs * (0.025 + progress * 0.03));
         const jitter = (0.025 + progress * 0.055) * (0.7 + pulse * 0.3);
-        mesh.position.set(
+        this.dummy.position.set(
           t.x + Math.sin(nowMs * 0.09 + t.id) * jitter,
           t.y - progress * 0.04,
           t.z + Math.cos(nowMs * 0.11 + t.id) * jitter,
         );
-        mesh.rotation.set(0, 0, 0);
-        mesh.scale.setScalar(1);
-
-        const baseCol = new THREE.Color(isBounce ? 0x10b981 : deckColors[t.deck]);
-        mat.color.copy(baseCol).lerp(new THREE.Color(0x161a2b), 0.62 + progress * 0.3);
-        mat.map = isBounce ? this.textures.bouncePadMap : this.textures.hexTopMap;
-        mat.emissiveMap = this.textures.hexCrackEmissive;
-        mat.emissive.setHex(progress > 0.6 ? 0xff3b2f : 0xff7a1a);
-        mat.emissiveIntensity = 0.8 + progress * 0.95 + pulse * 0.25;
+        this.dummy.rotation.set(0, 0, 0);
+        this.dummy.scale.setScalar(1);
+        this.dummy.updateMatrix();
+        this.tileCrackInst.setMatrixAt(crackCount, this.dummy.matrix);
+        this.tmpColor
+          .copy(isBounce ? this.bounceColor : this.deckColorCache[t.deck])
+          .lerp(this.scorchColor, 0.55 + progress * 0.35);
+        this.tileCrackInst.setColorAt(crackCount, this.tmpColor);
+        crackCount += 1;
       } else if (t.state === 'falling') {
         const dropDist = Math.max(0, t.baseY - t.y);
         const fade = Math.max(0, 1 - dropDist / 3.4);
-        if (fade <= 0.04) {
-          mesh.visible = false;
-          continue;
-        }
-        mesh.position.set(t.x, t.y, t.z);
-        mesh.rotation.set(t.rotX, 0, t.rotZ);
-        mesh.scale.setScalar(0.18 + fade * 0.82);
-
-        mat.color.setHex(0x1b2234);
-        mat.emissiveMap = this.textures.hexCrackEmissive;
-        mat.emissive.setHex(0xff3b1f);
-        mat.emissiveIntensity = fade * 1.1;
+        if (fade <= 0.04) continue;
+        this.dummy.position.set(t.x, t.y, t.z);
+        this.dummy.rotation.set(t.rotX, 0, t.rotZ);
+        this.dummy.scale.setScalar(0.18 + fade * 0.82);
+        this.dummy.updateMatrix();
+        this.tileFallInst.setMatrixAt(fallCount, this.dummy.matrix);
+        fallCount += 1;
+      } else if (occludingUpperDeck) {
+        this.dummy.position.set(t.x, t.y, t.z);
+        this.dummy.rotation.set(0, 0, 0);
+        this.dummy.scale.setScalar(1);
+        this.dummy.updateMatrix();
+        this.tileGhostInst.setMatrixAt(ghostCount, this.dummy.matrix);
+        this.tileGhostInst.setColorAt(
+          ghostCount,
+          isBounce ? this.bounceColor : this.deckColorCache[t.deck],
+        );
+        ghostCount += 1;
+      } else if (isBounce) {
+        this.dummy.position.set(t.x, t.y, t.z);
+        this.dummy.rotation.set(0, 0, 0);
+        this.dummy.scale.setScalar(1);
+        this.dummy.updateMatrix();
+        this.tileBounceInst.setMatrixAt(bounceCount, this.dummy.matrix);
+        bounceCount += 1;
       } else {
-        mesh.position.set(t.x, t.y, t.z);
-        mesh.rotation.set(0, 0, 0);
-        mesh.scale.setScalar(1);
-
-        if (isBounce) {
-          const glowPulse = 0.95 + 0.32 * Math.sin(nowMs * 0.008 + t.id);
-          mat.color.setHex(0x10b981);
-          mat.map = this.textures.bouncePadMap;
-          mat.emissiveMap = this.textures.bouncePadEmissive;
-          mat.emissive.setHex(0x34d399);
-          mat.emissiveIntensity = glowPulse;
-        } else {
-          const baseCol = new THREE.Color(deckColors[t.deck]);
-          mat.color.copy(baseCol);
-          mat.map = this.textures.hexTopMap;
-          mat.emissiveMap = null;
-          mat.emissive.copy(baseCol).multiplyScalar(0.12);
-          mat.emissiveIntensity = 0.42;
-        }
+        this.dummy.position.set(t.x, t.y, t.z);
+        this.dummy.rotation.set(0, 0, 0);
+        this.dummy.scale.setScalar(1);
+        this.dummy.updateMatrix();
+        this.tileSolidInst.setMatrixAt(solidCount, this.dummy.matrix);
+        this.tileSolidInst.setColorAt(solidCount, this.deckColorCache[t.deck]);
+        solidCount += 1;
       }
     }
 
+    this.tileSolidInst.count = solidCount;
+    this.tileSolidInst.instanceMatrix.needsUpdate = true;
+    if (this.tileSolidInst.instanceColor) this.tileSolidInst.instanceColor.needsUpdate = true;
+
+    this.tileGhostInst.count = ghostCount;
+    this.tileGhostInst.instanceMatrix.needsUpdate = true;
+    if (this.tileGhostInst.instanceColor) this.tileGhostInst.instanceColor.needsUpdate = true;
+
+    this.tileCrackInst.count = crackCount;
+    this.tileCrackInst.instanceMatrix.needsUpdate = true;
+    if (this.tileCrackInst.instanceColor) this.tileCrackInst.instanceColor.needsUpdate = true;
+
+    this.tileFallInst.count = fallCount;
+    this.tileFallInst.instanceMatrix.needsUpdate = true;
+
+    this.tileBounceInst.count = bounceCount;
+    this.tileBounceInst.instanceMatrix.needsUpdate = true;
+
+    // 2. Cloud-Bots
     for (let i = 0; i < snapshot.bots.length; i++) {
       const bot = snapshot.bots[i];
       const vis = this.botVisuals.get(bot.id);
@@ -1680,7 +1830,8 @@ export class Scene3D {
       vis.nameSprite.visible = !isLobby;
 
       if (smoothRemoteLerp) {
-        vis.group.position.lerp(new THREE.Vector3(bot.x, bot.y, bot.z), Math.min(1, dtSec * 22));
+        this.tmpVec.set(bot.x, bot.y, bot.z);
+        vis.group.position.lerp(this.tmpVec, Math.min(1, dtSec * 22));
       } else {
         vis.group.position.set(bot.x, bot.y, bot.z);
       }
@@ -1710,7 +1861,6 @@ export class Scene3D {
         vis.bodyGroup.rotation.y = bot.facingAngle;
       }
 
-      // Emit sleek kinetic dash/turbo trail rings behind fast bots
       if (
         !isLobby &&
         bot.alive &&
@@ -1723,7 +1873,7 @@ export class Scene3D {
           bot.y,
           bot.z,
           bot.facingAngle,
-          bot.turboMs > 0 ? 0xfacc15 : new THREE.Color(bot.colorHex).getHex(),
+          bot.turboMs > 0 ? 0xfacc15 : this.tmpColor.set(bot.colorHex).getHex(),
         );
       }
 
@@ -1785,8 +1935,9 @@ export class Scene3D {
           flameIntensity * flicker,
           0.75 + flameIntensity * 0.25,
         );
-        const fMat = flame.material as THREE.MeshBasicMaterial;
-        fMat.color.setHex(bot.dashTimerMs > 0 || bot.turboMs > 0 ? 0xfacc15 : 0x7dd3fc);
+        (flame.material as THREE.MeshBasicMaterial).color.setHex(
+          bot.dashTimerMs > 0 || bot.turboMs > 0 ? 0xfacc15 : 0x7dd3fc,
+        );
       }
 
       let expr: BotExpression = 'normal';
@@ -1839,6 +1990,7 @@ export class Scene3D {
       }
     }
 
+    // 3. Sky Shards
     const activeShardIds = new Set(snapshot.shards.map((s) => s.id));
     for (const [id, mesh] of this.shardMeshes.entries()) {
       if (!activeShardIds.has(id)) {
@@ -1858,6 +2010,7 @@ export class Scene3D {
       mesh.rotation.x = Math.sin(nowMs * 0.002) * 0.25;
     }
 
+    // 4. Power-Ups
     const activePuIds = new Set(snapshot.powerUps.map((p) => p.id));
     for (const [id, g] of this.powerUpMeshes.entries()) {
       if (!activePuIds.has(id)) {
@@ -1876,6 +2029,7 @@ export class Scene3D {
       g.rotation.y = nowMs * 0.0035 + p.id;
     }
 
+    // 5. Meteors
     const activeMeteorIds = new Set(snapshot.meteors.map((m) => m.id));
     for (const [id, mv] of this.meteorVisuals.entries()) {
       if (!activeMeteorIds.has(id)) {
@@ -1907,11 +2061,11 @@ export class Scene3D {
       mv.rock.rotation.x += dtSec * 5;
       mv.rock.rotation.y += dtSec * 4;
       mv.warningRing.position.set(m.x, m.targetY + 0.06, m.z);
-      const pulse = 0.78 + 0.3 * Math.sin(nowMs * 0.028);
-      mv.warningRing.scale.setScalar(pulse);
+      mv.warningRing.scale.setScalar(0.78 + 0.3 * Math.sin(nowMs * 0.028));
     }
 
-    this.cloudGroup.rotation.y += dtSec * 0.025;
+    // 6. Ambient motion (instanced clouds, wind, pooled particles & confetti)
+    this.cloudInst.rotation.y += dtSec * 0.025;
     this.starField.rotation.y += dtSec * 0.006;
     this.skyRings.forEach((ring, i) => {
       ring.rotation.z += dtSec * (i % 2 === 0 ? 0.06 : -0.045);
@@ -1919,26 +2073,81 @@ export class Scene3D {
     this.spotlightBeams.forEach((beam, i) => {
       beam.rotation.z = Math.sin(nowMs * 0.0006 + i * 1.5) * 0.22;
     });
+    if (!isLobby) {
+      this.lobbyPedestal.visible = false;
+    }
 
-    const nextParticles: BurstParticle[] = [];
-    for (const p of this.particles) {
+    const windMult = snapshot.activeEvent?.kind === 'low_grav' ? 3.2 : 1.0;
+    for (let i = 0; i < this.windData.length; i++) {
+      const w = this.windData[i];
+      w.y += w.speed * windMult * dtSec;
+      if (w.y > 22) w.y = -11;
+      this.dummy.position.set(w.x, w.y, w.z);
+      this.dummy.rotation.set(0, 0, 0);
+      this.dummy.scale.setScalar(1);
+      this.dummy.updateMatrix();
+      this.windInst.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.windInst.instanceMatrix.needsUpdate = true;
+
+    // Pooled Burst Particles
+    let burstCount = 0;
+    for (let i = 0; i < this.burstPool.length; i++) {
+      const p = this.burstPool[i];
+      if (!p.active) continue;
       p.ageMs += dtMs;
       if (p.ageMs >= p.lifeMs) {
-        this.scene.remove(p.mesh);
-        (p.mesh.material as THREE.Material).dispose();
-      } else {
-        p.vy -= 14 * dtSec;
-        p.mesh.position.x += p.vx * dtSec;
-        p.mesh.position.y += p.vy * dtSec;
-        p.mesh.position.z += p.vz * dtSec;
-        p.mesh.rotation.x += 6 * dtSec;
-        const alpha = 1 - p.ageMs / p.lifeMs;
-        p.mesh.scale.setScalar(Math.max(0.05, alpha));
-        (p.mesh.material as THREE.MeshBasicMaterial).opacity = alpha;
-        nextParticles.push(p);
+        p.active = false;
+        continue;
       }
+      p.vy -= 14 * dtSec;
+      p.x += p.vx * dtSec;
+      p.y += p.vy * dtSec;
+      p.z += p.vz * dtSec;
+      p.rx += 6 * dtSec;
+      const alpha = Math.max(0.05, 1 - p.ageMs / p.lifeMs);
+      this.dummy.position.set(p.x, p.y, p.z);
+      this.dummy.rotation.set(p.rx, p.ry, 0);
+      this.dummy.scale.setScalar(alpha);
+      this.dummy.updateMatrix();
+      this.burstInst.setMatrixAt(burstCount, this.dummy.matrix);
+      this.tmpColor.setHex(p.colorHex);
+      this.burstInst.setColorAt(burstCount, this.tmpColor);
+      burstCount += 1;
     }
-    this.particles = nextParticles;
+    this.burstInst.count = burstCount;
+    this.burstInst.instanceMatrix.needsUpdate = true;
+    if (this.burstInst.instanceColor) this.burstInst.instanceColor.needsUpdate = true;
+
+    // Pooled Victory Confetti
+    let confettiCount = 0;
+    for (let i = 0; i < this.confettiPool.length; i++) {
+      const p = this.confettiPool[i];
+      if (!p.active) continue;
+      p.ageMs += dtMs;
+      if (p.ageMs >= p.lifeMs) {
+        p.active = false;
+        continue;
+      }
+      p.vy -= 9 * dtSec;
+      p.x += p.vx * dtSec;
+      p.y += p.vy * dtSec;
+      p.z += p.vz * dtSec;
+      p.rx += 7 * dtSec;
+      p.ry += 5 * dtSec;
+      const alpha = Math.max(0.05, 1 - p.ageMs / p.lifeMs);
+      this.dummy.position.set(p.x, p.y, p.z);
+      this.dummy.rotation.set(p.rx, p.ry, 0);
+      this.dummy.scale.setScalar(alpha);
+      this.dummy.updateMatrix();
+      this.confettiInst.setMatrixAt(confettiCount, this.dummy.matrix);
+      this.tmpColor.setHex(p.colorHex);
+      this.confettiInst.setColorAt(confettiCount, this.tmpColor);
+      confettiCount += 1;
+    }
+    this.confettiInst.count = confettiCount;
+    this.confettiInst.instanceMatrix.needsUpdate = true;
+    if (this.confettiInst.instanceColor) this.confettiInst.instanceColor.needsUpdate = true;
 
     const nextWaves: ShockwaveRing[] = [];
     for (const w of this.shockwaves) {
@@ -1954,19 +2163,6 @@ export class Scene3D {
       }
     }
     this.shockwaves = nextWaves;
-
-    if (!isLobby) {
-      this.lobbyPedestal.visible = false;
-    }
-
-    // Rising stratosphere wind streaks (accelerate 3x during Low-Gravity Updraft sky event!)
-    const windMult = snapshot.activeEvent?.kind === 'low_grav' ? 3.2 : 1.0;
-    for (const st of this.windStreaks) {
-      st.mesh.position.y += st.speed * windMult * dtSec;
-      if (st.mesh.position.y > 22) {
-        st.mesh.position.y = -11;
-      }
-    }
 
     const nextPopups: FloatingPopup[] = [];
     for (const pop of this.popups) {
@@ -2011,17 +2207,37 @@ export class Scene3D {
   }
 
   private updateCamera(snapshot: ArenaSnapshot, nowMs: number, dtSec: number): void {
-    const aliveBots = snapshot.bots.filter((b) => b.alive);
-    const aliveHumans = aliveBots.filter((b) => b.isHuman);
-    const focusGroup = aliveHumans.length > 0 ? aliveHumans : aliveBots;
-
     let focusX = 0;
-    let focusY = DECK_HEIGHTS[0];
+    let focusY = 0;
     let focusZ = 0;
-    if (focusGroup.length > 0) {
-      focusX = focusGroup.reduce((s, b) => s + b.x, 0) / focusGroup.length;
-      focusY = focusGroup.reduce((s, b) => s + b.y, 0) / focusGroup.length;
-      focusZ = focusGroup.reduce((s, b) => s + b.z, 0) / focusGroup.length;
+    let count = 0;
+
+    for (let i = 0; i < snapshot.bots.length; i++) {
+      const b = snapshot.bots[i];
+      if (b.alive && b.isHuman) {
+        focusX += b.x;
+        focusY += b.y;
+        focusZ += b.z;
+        count += 1;
+      }
+    }
+    if (count === 0) {
+      for (let i = 0; i < snapshot.bots.length; i++) {
+        const b = snapshot.bots[i];
+        if (b.alive) {
+          focusX += b.x;
+          focusY += b.y;
+          focusZ += b.z;
+          count += 1;
+        }
+      }
+    }
+    if (count > 0) {
+      focusX /= count;
+      focusY /= count;
+      focusZ /= count;
+    } else {
+      focusY = DECK_HEIGHTS[0];
     }
 
     if (snapshot.screen === 'ready') {
@@ -2038,10 +2254,8 @@ export class Scene3D {
       const sway = Math.sin(nowMs * 0.0005) * 0.9;
       const offsetX = isWide ? -1.85 : 0;
       this.camTargetPos.set(bx + offsetX + sway, by + 3.4, bz + 6.4);
-      this.camLookAt.lerp(
-        new THREE.Vector3(bx + offsetX * 0.78, by + 0.85, bz),
-        Math.min(1, dtSec * 5),
-      );
+      this.tmpVec.set(bx + offsetX * 0.78, by + 0.85, bz);
+      this.camLookAt.lerp(this.tmpVec, Math.min(1, dtSec * 5));
     } else if (snapshot.screen === 'attract' || snapshot.screen === 'results') {
       const orbitAngle = nowMs * 0.00042;
       const orbitRadius = snapshot.screen === 'results' ? 14.5 : 17.8;
@@ -2050,16 +2264,12 @@ export class Scene3D {
         focusY + (snapshot.screen === 'results' ? 7.8 : 9.8),
         focusZ * 0.3 + Math.sin(orbitAngle) * orbitRadius,
       );
-      this.camLookAt.lerp(
-        new THREE.Vector3(focusX * 0.3, focusY - 0.2, focusZ * 0.3),
-        Math.min(1, dtSec * 3.5),
-      );
+      this.tmpVec.set(focusX * 0.3, focusY - 0.2, focusZ * 0.3);
+      this.camLookAt.lerp(this.tmpVec, Math.min(1, dtSec * 3.5));
     } else {
       this.camTargetPos.set(focusX * 0.26, focusY + 12.0, focusZ * 0.22 + 13.4);
-      this.camLookAt.lerp(
-        new THREE.Vector3(focusX * 0.36, focusY - 0.5, focusZ * 0.3),
-        Math.min(1, dtSec * 5.8),
-      );
+      this.tmpVec.set(focusX * 0.36, focusY - 0.5, focusZ * 0.3);
+      this.camLookAt.lerp(this.tmpVec, Math.min(1, dtSec * 5.8));
     }
 
     this.camCurrentPos.lerp(this.camTargetPos, Math.min(1, dtSec * 4.8));

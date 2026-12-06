@@ -323,23 +323,23 @@ function buildBouncePadMaps(): { map: THREE.CanvasTexture; emissive: THREE.Canva
 }
 
 function buildBotArmorMaps(): { roughness: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
-  const S = 256;
+  const S = 128;
   const [cR, rCtx] = makeCanvas(S);
   rCtx.fillStyle = '#505050';
   rCtx.fillRect(0, 0, S, S);
   // Subtle micro horizontal seam bands for vinyl/ceramic panel texture
   rCtx.fillStyle = '#888888';
-  rCtx.fillRect(0, 96, S, 5);
-  rCtx.fillRect(0, 168, S, 4);
+  rCtx.fillRect(0, 48, S, 3);
+  rCtx.fillRect(0, 84, S, 2);
 
   const [cB, bCtx] = makeCanvas(S);
   bCtx.fillStyle = '#909090';
   bCtx.fillRect(0, 0, S, S);
   bCtx.fillStyle = '#383838';
-  bCtx.fillRect(0, 96, S, 4);
-  bCtx.fillRect(0, 168, S, 3);
+  bCtx.fillRect(0, 48, S, 2);
+  bCtx.fillRect(0, 84, S, 2);
   bCtx.fillStyle = '#c8c8c8';
-  bCtx.fillRect(0, 100, S, 2);
+  bCtx.fillRect(0, 50, S, 1);
 
   const roughness = new THREE.CanvasTexture(cR);
   roughness.wrapS = roughness.wrapT = THREE.RepeatWrapping;
@@ -349,7 +349,7 @@ function buildBotArmorMaps(): { roughness: THREE.CanvasTexture; bump: THREE.Canv
 }
 
 function buildShadowBlob(): THREE.CanvasTexture {
-  const S = 128;
+  const S = 64;
   const C = S / 2;
   const [canvas, ctx] = makeCanvas(S);
   const g = ctx.createRadialGradient(C, C, 6, C, C, C);
