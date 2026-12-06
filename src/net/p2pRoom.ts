@@ -25,7 +25,7 @@ type NetMessage =
   | { kind: 'ping'; ts: number }
   | { kind: 'pong'; ts: number };
 
-const PEER_PREFIX = 'clouddrop3d-room-';
+const PEER_PREFIX = 'stratohex-room-';
 
 function generateRoomCode(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

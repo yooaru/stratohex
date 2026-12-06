@@ -11,7 +11,7 @@ export interface LeaderboardEntry {
   completedAt: string;
 }
 
-const STORAGE_KEY = 'clouddrop3d_booth_leaderboard_v1';
+const STORAGE_KEY = 'stratohex_booth_leaderboard_v1';
 const MAX_ENTRIES = 25;
 
 const PRO_BENCHMARKS: LeaderboardEntry[] = [

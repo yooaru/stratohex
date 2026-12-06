@@ -84,7 +84,7 @@ export const DEFAULT_P2_APPEARANCE: BotAppearance = {
   hat: 'crown',
 };
 
-const PREFS_KEY = 'clouddrop3d_custom_prefs_v1';
+const PREFS_KEY = 'stratohex_custom_prefs_v1';
 
 export interface SavedCustomPrefs {
   p1: BotAppearance;

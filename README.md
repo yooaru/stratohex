@@ -6,8 +6,8 @@
 
 ## Live Demo
 
-- **Play Mode (Desktop, Mobile & Online P2P):** https://yooaru.github.io/cloud-drop-3d/
-- **Booth Kiosk Mode (Live 3D AI Attract Screen + Queue QR):** https://yooaru.github.io/cloud-drop-3d/?mode=kiosk
+- **Play Mode (Desktop, Mobile & Online P2P):** https://yooaru.github.io/stratohex/
+- **Booth Kiosk Mode (Live 3D AI Attract Screen + Queue QR):** https://yooaru.github.io/stratohex/?mode=kiosk
 
 ## Key Features
 
