@@ -360,13 +360,28 @@ export class UiController {
     });
   }
 
+  private resolveP2Appearance(): BotAppearance {
+    const guest = this.net.getGuestHello();
+    if (this.selectedMode === 'online' && guest) {
+      // Auto-contrast guest color to Solar Gold if identical to Host color
+      if (guest.appearance.colorHex.toLowerCase() === this.p1Appearance.colorHex.toLowerCase()) {
+        const alt = SKIN_PRESETS.find(
+          (s) => s.colorHex.toLowerCase() !== this.p1Appearance.colorHex.toLowerCase(),
+        ) ?? SKIN_PRESETS[1];
+        return { ...guest.appearance, colorHex: alt.colorHex, accentHex: alt.accentHex };
+      }
+      return guest.appearance;
+    }
+    return this.p2Appearance;
+  }
+
   private pushPreviewToEngine(): void {
     const guest = this.net.getGuestHello();
     this.engine.previewConfig({
       mode: this.selectedMode,
       stage: this.selectedStage,
       p1Appearance: this.p1Appearance,
-      p2Appearance: this.selectedMode === 'online' && guest ? guest.appearance : this.p2Appearance,
+      p2Appearance: this.resolveP2Appearance(),
       p1Name: this.inputP1.value || 'PLAYER-1',
       p2Name:
         this.selectedMode === 'online' && guest
@@ -486,8 +501,7 @@ export class UiController {
           ? guest.name
           : this.inputP2.value || 'PLAYER-2',
       p1Appearance: this.p1Appearance,
-      p2Appearance:
-        this.selectedMode === 'online' && guest ? guest.appearance : this.p2Appearance,
+      p2Appearance: this.resolveP2Appearance(),
       seed,
     });
     this.net.broadcastSnapshot(this.engine.getSnapshot(), performance.now(), true);

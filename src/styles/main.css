@@ -230,7 +230,7 @@ body {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 18px 20px;
+  padding: 13px 18px;
   box-shadow: 0 20px 52px rgba(0, 0, 0, 0.62);
 }
 
@@ -239,15 +239,15 @@ body {
   font-size: 10px;
   letter-spacing: 0.14em;
   color: var(--accent-bright);
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 
 .panel h1 {
-  font-size: clamp(26px, 4.2vw, 38px);
+  font-size: clamp(24px, 3.6vw, 32px);
   font-weight: 900;
   letter-spacing: 0.04em;
   line-height: 1.05;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .lead {
