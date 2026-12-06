@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>CLOUD DROP 3D — Fall-Guys Style Hex Arena</title>
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark">3D</span>
+          <div>
+            <div class="brand-title">CLOUD DROP 3D</div>
+            <div class="brand-sub">3-DECK HEX SURVIVAL ARENA</div>
+          </div>
+        </div>
+
+        <div class="hud-strip">
+          <div class="hud-pill">
+            <span class="hud-label">TIME</span>
+            <span class="hud-val" id="hud-time">60.0s</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">ALIVE</span>
+            <span class="hud-val" id="hud-alive">4 / 4</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">P1 SCORE</span>
+            <span class="hud-val accent" id="hud-score">0</span>
+          </div>
+          <div class="hud-pill hide-sm">
+            <span class="hud-label">DECK</span>
+            <span class="hud-val" id="hud-deck">L1 ORBIT</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">DASH</span>
+            <span class="hud-val ready" id="hud-dash">READY</span>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <button class="btn-ghost" id="btn-booth-mode" type="button">BOOTH MODE</button>
+          <button class="btn-ghost" id="btn-mute" type="button">SFX: ON</button>
+        </div>
+      </header>
+
+      <main class="stage-layout">
+        <section class="arena-wrap" id="arena-wrap">
+          <div id="scene-mount"></div>
+          <div class="kill-feed hidden" id="kill-feed"></div>
+          <div class="countdown-banner hidden" id="countdown-banner">3</div>
+
+          <!-- MOBILE TOUCH CONTROLS -->
+          <div class="touch-controls" id="touch-controls">
+            <div class="touch-stick" id="touch-stick">
+              <div class="touch-knob" id="touch-knob"></div>
+            </div>
+            <div class="touch-buttons">
+              <button class="touch-action dash" id="btn-touch-dash" type="button">DASH</button>
+              <button class="touch-action" id="btn-touch-jump" type="button">JUMP</button>
+            </div>
+          </div>
+
+          <!-- START OVERLAY -->
+          <div class="overlay" id="overlay-ready">
+            <div class="panel">
+              <div class="eyebrow">3D COLLAPSING HEX SURVIVAL · CLOUD9 BOOTH</div>
+              <h1>CLOUD <span class="accent">DROP 3D</span></h1>
+              <p class="lead">
+                Every hex tile you touch cracks and drops into the clouds! Survive across
+                <strong>3 sky decks</strong>, grab <strong>Sky Shards (+250)</strong>, and
+                <strong>DASH-BUMP</strong> rivals off the edge!
+              </p>
+
+              <div class="mode-switch">
+                <button class="mode-btn active" id="btn-mode-solo" type="button">
+                  SOLO (1P vs 3 BOTS)
+                </button>
+                <button class="mode-btn" id="btn-mode-duel" type="button">
+                  2P BOOTH DUEL
+                </button>
+              </div>
+
+              <div class="form-row">
+                <label class="field">
+                  <span>PLAYER 1 (CYAN)</span>
+                  <input id="input-p1" type="text" maxlength="12" placeholder="PLAYER-1" autocomplete="off" />
+                </label>
+                <label class="field hidden" id="field-p2">
+                  <span>PLAYER 2 (GOLD)</span>
+                  <input id="input-p2" type="text" maxlength="12" placeholder="PLAYER-2" autocomplete="off" />
+                </label>
+                <label class="field">
+                  <span>BOOTH SEED</span>
+                  <input id="input-seed" type="text" maxlength="16" autocomplete="off" />
+                </label>
+              </div>
+
+              <div class="controls-box" id="controls-help"></div>
+
+              <button class="btn-primary" id="btn-start" type="button">DROP INTO ARENA</button>
+              <div class="hint-line">WebGL 3D · 60fps · Zero login · Instant booth reset</div>
+            </div>
+          </div>
+
+          <!-- ATTRACT OVERLAY (BOOTH KIOSK LIVE 3D AI BATTLE) -->
+          <div class="overlay hidden" id="overlay-attract">
+            <div class="panel attract-panel">
+              <div class="eyebrow">LIVE 3D AI SHOWDOWN · CLOUD9 BOOTH</div>
+              <h1>LAST BOT <span class="accent">STANDING</span></h1>
+              <p class="lead">3 floating hex decks. Every step collapses behind you. Play Solo or 2P Duel!</p>
+              <div class="attract-cta">TAP OR CLICK ANYWHERE TO DROP IN</div>
+            </div>
+          </div>
+
+          <!-- RESULTS OVERLAY -->
+          <div class="overlay hidden" id="overlay-results">
+            <div class="panel">
+              <div class="result-head">
+                <div>
+                  <div class="eyebrow" id="res-banner">ROUND COMPLETE</div>
+                  <h2 id="res-winner">WINNER: PLAYER-1</h2>
+                </div>
+                <div class="tier-badge" id="res-tier">PRO</div>
+              </div>
+
+              <div class="result-score-box">
+                <span class="hud-label">PRIMARY SCORE</span>
+                <div class="result-score" id="res-score">0</div>
+                <div class="result-rank" id="res-rank">BOOTH RANK #1</div>
+              </div>
+
+              <div class="standings-list" id="res-standings"></div>
+
+              <div class="result-actions">
+                <button class="btn-primary" id="btn-play-again" type="button">PLAY AGAIN</button>
+                <button class="btn-secondary" id="btn-next-player" type="button">NEXT PLAYER</button>
+                <button class="btn-ghost" id="btn-download-card" type="button">DOWNLOAD PNG CARD</button>
+              </div>
+              <div class="hint-line hidden" id="kiosk-reset-note"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SIDEBAR -->
+        <aside class="booth-sidebar">
+          <div class="side-card">
+            <div class="side-card-head">
+              <h3>BOOTH LEADERBOARD</h3>
+              <button class="btn-tiny" id="btn-reset-lb" type="button">RESET</button>
+            </div>
+            <ol class="lb-list" id="lb-list"></ol>
+          </div>
+
+          <div class="side-card">
+            <div class="side-card-head">
+              <h3>QUEUE QR CHALLENGE</h3>
+              <span class="seed-pill" id="qr-seed-pill">C9</span>
+            </div>
+            <p class="qr-caption">
+              Scan on your phone to play the same <strong>3D Hex Arena seed</strong> while waiting in line.
+            </p>
+            <div class="qr-box" id="qr-box"></div>
+            <button class="btn-ghost full-w" id="btn-copy-seed-link" type="button">COPY SEED LINK</button>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
