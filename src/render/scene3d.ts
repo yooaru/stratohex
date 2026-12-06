@@ -1708,7 +1708,7 @@ export class Scene3D {
 
     // 1. Batched InstancedMesh Tiles (183 draw calls -> 5 draw calls, ZERO per-frame allocations!)
     const crackMax = getStagePreset(snapshot.stage).crackMs;
-    let lowestHumanY = DECK_HEIGHTS[0];
+    let lowestHumanY: number = DECK_HEIGHTS[0];
     if (snapshot.screen === 'playing' || snapshot.screen === 'countdown') {
       let foundHuman = false;
       for (let i = 0; i < snapshot.bots.length; i++) {
