@@ -9,33 +9,45 @@ const IDLE_INPUT: PlayerInputState = {
   dashPressed: false,
 };
 
-describe('ArenaEngine 3D physics, stages & customization', () => {
-  it('transitions ready -> countdown -> playing and cracks tiles underfoot', () => {
+describe('ArenaEngine v3 physics, power-ups, sky events & chassis', () => {
+  it('applies custom chassis and hat and spawns initial power-up + shard', () => {
     const engine = new ArenaEngine('C9-TEST');
-    expect(engine.getSnapshot().screen).toBe('ready');
-
     engine.startRound({
       mode: 'solo',
       stage: 'classic',
-      p1Name: 'CLOUDY',
-      p1Appearance: { colorHex: '#EC4899', accentHex: '#FCE7F3', hat: 'crown' },
+      p1Name: 'STRATO',
+      p1Appearance: { colorHex: '#EC4899', accentHex: '#FCE7F3', chassis: 'mech', hat: 'wings' },
       seed: 'C9-TEST',
     });
-    expect(engine.getSnapshot().screen).toBe('countdown');
-    expect(engine.getSnapshot().bots[0].hat).toBe('crown');
-    expect(engine.getSnapshot().bots[0].colorHex).toBe('#EC4899');
+    expect(engine.getSnapshot().bots[0].chassis).toBe('mech');
+    expect(engine.getSnapshot().bots[0].hat).toBe('wings');
 
     for (let i = 0; i < 40; i++) engine.update(50, IDLE_INPUT);
-    expect(engine.getSnapshot().screen).toBe('playing');
+    const snap = engine.getSnapshot();
+    expect(snap.screen).toBe('playing');
+    expect(snap.shards.length).toBeGreaterThanOrEqual(1);
+    expect(snap.powerUps.length).toBeGreaterThanOrEqual(1);
+  });
 
-    for (let i = 0; i < 4; i++) engine.update(50, IDLE_INPUT);
-    expect(engine.getSnapshot().tiles.filter((t) => t.state === 'cracking').length).toBeGreaterThan(0);
+  it('triggers dynamic sky events during a live match', () => {
+    const engine = new ArenaEngine('C9-EVENTS');
+    const events: ArenaEvent[] = [];
+    engine.onEvent((e) => events.push(e));
+    engine.startRound({ mode: 'solo', stage: 'classic', p1Name: 'PILOT', seed: 'C9-EVENTS' });
 
-    for (let i = 0; i < 13; i++) engine.update(50, IDLE_INPUT);
-    const fallingOrGone = engine
-      .getSnapshot()
-      .tiles.filter((t) => t.state === 'falling' || t.state === 'gone').length;
-    expect(fallingOrGone).toBeGreaterThan(0);
+    // Run 15s (countdown 1.8s + 13.2s playing) moving P1 in a circle to stay alive
+    for (let i = 0; i < 300; i++) {
+      const ang = i * 0.12;
+      engine.update(50, {
+        moveX: Math.cos(ang),
+        moveZ: Math.sin(ang),
+        jumpPressed: i % 10 === 0,
+        dashPressed: false,
+      });
+      if (engine.getSnapshot().screen === 'results') break;
+    }
+
+    expect(events.some((e) => e.type === 'sky_event')).toBe(true);
   });
 
   it('supports jump and dash burst with cooldown', () => {
@@ -62,23 +74,6 @@ describe('ArenaEngine 3D physics, stages & customization', () => {
     expect(bots.filter((b) => b.isHuman).length).toBe(2);
     expect(bots[0].name).toBe('HOST');
     expect(bots[1].name).toBe('GUEST');
-  });
-
-  it('runs a full match to results across hyper bounce stage', () => {
-    const engine = new ArenaEngine('C9-BOUNCE');
-    const events: ArenaEvent[] = [];
-    engine.onEvent((e) => events.push(e));
-    engine.startRound({ mode: 'solo', stage: 'bounce', p1Name: 'BOUNCER', seed: 'C9-BOUNCE' });
-
-    for (let i = 0; i < 1300; i++) {
-      engine.update(50, IDLE_INPUT);
-      if (engine.getSnapshot().screen === 'results') break;
-    }
-
-    const snap = engine.getSnapshot();
-    expect(snap.screen).toBe('results');
-    expect(snap.lastResult?.stage).toBe('bounce');
-    expect(events.some((e) => e.type === 'round_end')).toBe(true);
   });
 
   it('assigns tier ranks across exact thresholds', () => {

@@ -4,6 +4,7 @@ import { generateBoothQrSvg } from '../booth/qr';
 import { downloadVictoryCardPng } from '../booth/shareCard';
 import type { ArenaEngine } from '../engine/arenaEngine';
 import {
+  CHASSIS_PRESETS,
   HAT_PRESETS,
   SKIN_PRESETS,
   STAGE_PRESETS,
@@ -37,6 +38,8 @@ export class UiController {
   private hudP2Dash = document.getElementById('hud-p2-dash')!;
   private hudDeck = document.getElementById('hud-deck')!;
   private perfBadge = document.getElementById('perf-badge')!;
+  private eventBanner = document.getElementById('event-banner')!;
+  private buffStrip = document.getElementById('buff-strip')!;
   private killFeed = document.getElementById('kill-feed')!;
   private countdownBanner = document.getElementById('countdown-banner')!;
   private touchControls = document.getElementById('touch-controls')!;
@@ -55,6 +58,7 @@ export class UiController {
   private tabEditP1 = document.getElementById('tab-edit-p1') as HTMLButtonElement;
   private tabEditP2 = document.getElementById('tab-edit-p2') as HTMLButtonElement;
   private swatchRow = document.getElementById('swatch-row')!;
+  private chassisRow = document.getElementById('chassis-row')!;
   private hatRow = document.getElementById('hat-row')!;
 
   private labelP1Name = document.getElementById('label-p1-name')!;
@@ -197,6 +201,23 @@ export class UiController {
         this.pushPreviewToEngine();
       });
       this.swatchRow.appendChild(btn);
+    }
+
+    this.chassisRow.innerHTML = '';
+    for (const ch of CHASSIS_PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chassis-pill';
+      btn.textContent = ch.label;
+      btn.dataset.chassis = ch.id;
+      btn.addEventListener('click', () => {
+        const target = this.editingSlot === 1 ? this.p1Appearance : this.p2Appearance;
+        target.chassis = ch.id;
+        this.savePrefs();
+        this.syncCustomizerUi();
+        this.pushPreviewToEngine();
+      });
+      this.chassisRow.appendChild(btn);
     }
 
     this.hatRow.innerHTML = '';
@@ -406,6 +427,9 @@ export class UiController {
     this.swatchRow.querySelectorAll<HTMLButtonElement>('.swatch').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.color === activeApp.colorHex);
     });
+    this.chassisRow.querySelectorAll<HTMLButtonElement>('.chassis-pill').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.chassis === activeApp.chassis);
+    });
     this.hatRow.querySelectorAll<HTMLButtonElement>('.hat-pill').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.hat === activeApp.hat);
     });
@@ -561,6 +585,13 @@ export class UiController {
     } else if (event.type === 'bounce') {
       const bot = snapshot.bots.find((b) => b.id === event.botId);
       if (bot?.isHuman) this.showFeed(`🚀 ${bot.name} LAUNCHED UP ON A BOUNCE PAD!`);
+    } else if (event.type === 'powerup') {
+      const bot = snapshot.bots.find((b) => b.id === event.botId);
+      const label =
+        event.kind === 'shield' ? '🛡️ SHIELD' : event.kind === 'turbo' ? '⚡ TURBO' : '❄️ CRYO LOCK';
+      if (bot?.isHuman) this.showFeed(`${label} ACTIVATED BY ${bot.name}! (+120)`);
+    } else if (event.type === 'sky_event') {
+      this.showFeed(`SKY EVENT: ${event.label}`);
     } else if (event.type === 'shard') {
       const bot = snapshot.bots.find((b) => b.id === event.botId);
       if (bot?.isHuman) this.showFeed(`💎 ${bot.name} GRABBED A SKY SHARD! (+250)`);
@@ -650,6 +681,25 @@ export class UiController {
       this.hudDash.textContent =
         p1.dashCooldownMs <= 0 ? 'READY' : `${(p1.dashCooldownMs / 1000).toFixed(1)}s`;
       this.hudDash.classList.toggle('ready', p1.dashCooldownMs <= 0);
+
+      // Active Power-Up buff pills for P1
+      const buffs: string[] = [];
+      if (p1.shieldMs > 0) buffs.push(`🛡️ SHIELD ${(p1.shieldMs / 1000).toFixed(1)}s`);
+      if (p1.turboMs > 0) buffs.push(`⚡ TURBO ${(p1.turboMs / 1000).toFixed(1)}s`);
+      if (p1.cryoMs > 0) buffs.push(`❄️ CRYO ${(p1.cryoMs / 1000).toFixed(1)}s`);
+      if (snapshot.screen === 'playing' && buffs.length > 0) {
+        this.buffStrip.innerHTML = buffs.map((b) => `<span class="buff-pill">${b}</span>`).join('');
+        this.buffStrip.classList.remove('hidden');
+      } else {
+        this.buffStrip.classList.add('hidden');
+      }
+    }
+
+    if (snapshot.screen === 'playing' && snapshot.activeEvent) {
+      this.eventBanner.textContent = `${snapshot.activeEvent.label} (${(snapshot.activeEvent.remainingMs / 1000).toFixed(1)}s)`;
+      this.eventBanner.classList.remove('hidden');
+    } else {
+      this.eventBanner.classList.add('hidden');
     }
 
     if (p2 && showP2) {

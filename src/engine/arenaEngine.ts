@@ -12,17 +12,23 @@ import {
 } from './hexGrid';
 import { createRng, getDailyBoothSeed, sanitizeSeed } from './rng';
 import type {
+  ActiveSkyEvent,
   ArenaEvent,
   ArenaSnapshot,
   BotAppearance,
   BotStanding,
+  ChassisId,
   CloudBot,
   GameScreen,
   HatId,
   HexTile,
+  MeteorStrike,
   PlayMode,
   PlayerInputState,
+  PowerUpKind,
+  PowerUpPickup,
   RoundResult,
+  SkyEventKind,
   SkyShard,
   StageId,
   TierRank,
@@ -33,8 +39,10 @@ const COUNTDOWN_STEP_MS = 600;
 const COUNTDOWN_TOTAL_MS = COUNTDOWN_STEP_MS * 3;
 const MAX_DT_MS = 50;
 
-const GRAVITY = -28.0;
+const BASE_GRAVITY = -28.0;
+const LOW_GRAVITY = -16.8;
 const MOVE_SPEED = 6.4;
+const TURBO_MULTIPLIER = 1.35;
 const JUMP_VELOCITY = 11.2;
 const BOUNCE_VELOCITY = 18.8;
 const COYOTE_MS = 120;
@@ -49,9 +57,20 @@ const TILE_FALL_MAX_MS = 1300;
 const ELIMINATION_Y = -6.5;
 
 const SHARD_POINTS = 250;
+const POWERUP_POINTS = 120;
 const KNOCKOUT_POINTS = 300;
 const VICTORY_BONUS = 1500;
 const MAX_ACTIVE_SHARDS = 3;
+const MAX_ACTIVE_POWERUPS = 2;
+
+const SHIELD_DURATION_MS = 5000;
+const TURBO_DURATION_MS = 4500;
+const CRYO_DURATION_MS = 4000;
+
+const SKY_EVENT_FIRST_MS = 11_000;
+const SKY_EVENT_INTERVAL_MS = 14_000;
+const SKY_EVENT_DURATION_MS = 7000;
+const METEOR_WARNING_MS = 1400;
 
 type EventListener = (event: ArenaEvent) => void;
 
@@ -102,8 +121,16 @@ export class ArenaEngine {
   private tiles: HexTile[] = [];
   private bots: CloudBot[] = [];
   private shards: SkyShard[] = [];
+  private powerUps: PowerUpPickup[] = [];
+  private meteors: MeteorStrike[] = [];
+  private activeEvent: ActiveSkyEvent | null = null;
+  private nextSkyEventAtMs = SKY_EVENT_FIRST_MS;
+
   private nextShardId = 1;
+  private nextPowerUpId = 1;
+  private nextMeteorId = 1;
   private shardSpawnCooldownMs = 2000;
+  private powerUpSpawnCooldownMs = 4200;
 
   private lastResult: RoundResult | null = null;
   private listeners = new Set<EventListener>();
@@ -169,6 +196,7 @@ export class ArenaEngine {
       slot: 1 | 2 | null;
       color: string;
       accent: string;
+      chassis: ChassisId;
       hat: HatId;
     }> = [
       {
@@ -178,6 +206,7 @@ export class ArenaEngine {
         slot: allAi ? null : 1,
         color: this.p1Appearance.colorHex,
         accent: this.p1Appearance.accentHex,
+        chassis: this.p1Appearance.chassis,
         hat: this.p1Appearance.hat,
       },
       {
@@ -191,7 +220,8 @@ export class ArenaEngine {
         slot: hasP2Human ? 2 : null,
         color: this.p2Appearance.colorHex,
         accent: this.p2Appearance.accentHex,
-        hat: hasP2Human ? this.p2Appearance.hat : 'antenna',
+        chassis: hasP2Human ? this.p2Appearance.chassis : 'mech',
+        hat: hasP2Human ? this.p2Appearance.hat : 'crest',
       },
       {
         id: 'bot3',
@@ -200,6 +230,7 @@ export class ArenaEngine {
         slot: null,
         color: '#FB7185',
         accent: '#FFE4E6',
+        chassis: 'aero',
         hat: 'cat_ears',
       },
       {
@@ -209,7 +240,8 @@ export class ArenaEngine {
         slot: null,
         color: '#34D399',
         accent: '#D1FAE5',
-        hat: 'halo',
+        chassis: 'runner',
+        hat: 'wings',
       },
     ];
 
@@ -222,6 +254,7 @@ export class ArenaEngine {
         playerSlot: spec.slot,
         colorHex: spec.color,
         accentHex: spec.accent,
+        chassis: spec.chassis,
         hat: spec.hat,
         x: sp.x,
         y: sp.y,
@@ -237,6 +270,9 @@ export class ArenaEngine {
         dashCooldownMs: 0,
         dashDirX: Math.sin(sp.facing),
         dashDirZ: Math.cos(sp.facing),
+        shieldMs: 0,
+        turboMs: 0,
+        cryoMs: 0,
         squashScale: 1,
         alive: true,
         eliminatedAtMs: null,
@@ -268,8 +304,15 @@ export class ArenaEngine {
       false,
     );
     this.shards = [];
+    this.powerUps = [];
+    this.meteors = [];
+    this.activeEvent = null;
+    this.nextSkyEventAtMs = SKY_EVENT_FIRST_MS;
     this.nextShardId = 1;
+    this.nextPowerUpId = 1;
+    this.nextMeteorId = 1;
     this.shardSpawnCooldownMs = 1400;
+    this.powerUpSpawnCooldownMs = 4500;
     this.elapsedMs = 0;
     this.lastResult = null;
     this.screen = 'countdown';
@@ -284,8 +327,13 @@ export class ArenaEngine {
     this.tiles = buildThreeDeckArena(this.stage);
     this.bots = this.createBots('solo', this.stage, 'STRATOS-AI', 'NOVA-BOT', true);
     this.shards = [];
+    this.powerUps = [];
+    this.meteors = [];
+    this.activeEvent = null;
+    this.nextSkyEventAtMs = 9000;
     this.elapsedMs = 0;
     this.shardSpawnCooldownMs = 1200;
+    this.powerUpSpawnCooldownMs = 3600;
   }
 
   public returnToReady(): void {
@@ -293,6 +341,9 @@ export class ArenaEngine {
     this.tiles = buildThreeDeckArena(this.stage);
     this.bots = this.createBots(this.mode, this.stage, 'PLAYER-1', 'PLAYER-2', false);
     this.shards = [];
+    this.powerUps = [];
+    this.meteors = [];
+    this.activeEvent = null;
     this.elapsedMs = 0;
   }
 
@@ -309,6 +360,7 @@ export class ArenaEngine {
       if (this.countdownRemainingMs <= 0) {
         this.screen = 'playing';
         this.spawnSkyShard();
+        this.spawnPowerUp();
         return;
       }
       const tick = Math.ceil(this.countdownRemainingMs / COUNTDOWN_STEP_MS);
@@ -323,7 +375,10 @@ export class ArenaEngine {
 
     this.elapsedMs += dtMs;
     const tileCrackMs = getStagePreset(this.stage).crackMs;
+    const gravity = this.activeEvent?.kind === 'low_grav' ? LOW_GRAVITY : BASE_GRAVITY;
 
+    this.updateSkyEvents(dtMs);
+    this.updateMeteors(dtMs);
     this.updateTiles(dtMs, dtSec, tileCrackMs);
 
     for (const bot of this.bots) {
@@ -336,11 +391,12 @@ export class ArenaEngine {
       } else {
         input = computeAiBotInput(bot, this.tiles, this.bots, this.shards);
       }
-      this.stepBot(bot, input, dtMs, dtSec);
+      this.stepBot(bot, input, dtMs, dtSec, gravity);
     }
 
     this.resolveBotCollisions();
     this.updateShards(dtMs);
+    this.updatePowerUps(dtMs);
 
     for (const bot of this.bots) {
       if (bot.alive) {
@@ -365,6 +421,91 @@ export class ArenaEngine {
     }
   }
 
+  private updateSkyEvents(dtMs: number): void {
+    if (this.activeEvent) {
+      this.activeEvent.remainingMs -= dtMs;
+      if (this.activeEvent.remainingMs <= 0) {
+        this.activeEvent = null;
+      }
+    }
+
+    if (this.elapsedMs >= this.nextSkyEventAtMs) {
+      this.nextSkyEventAtMs += SKY_EVENT_INTERVAL_MS;
+      const kinds: SkyEventKind[] = ['meteor', 'low_grav', 'shard_shower'];
+      const picked = kinds[Math.floor(this.rng() * kinds.length)];
+      this.triggerSkyEvent(picked);
+    }
+  }
+
+  private triggerSkyEvent(kind: SkyEventKind): void {
+    const label =
+      kind === 'meteor'
+        ? '☄️ METEOR STRIKE!'
+        : kind === 'low_grav'
+          ? '🌀 LOW-GRAVITY UPDRAFT!'
+          : '💎 SHARD SHOWER!';
+
+    this.activeEvent = { kind, label, remainingMs: SKY_EVENT_DURATION_MS };
+    this.emit({ type: 'sky_event', kind, label });
+
+    if (kind === 'meteor') {
+      this.spawnMeteorWave(3);
+    } else if (kind === 'shard_shower') {
+      for (let i = 0; i < 4; i++) this.spawnSkyShard();
+    }
+  }
+
+  private spawnMeteorWave(count: number): void {
+    const aliveBots = this.bots.filter((b) => b.alive);
+    if (aliveBots.length === 0) return;
+    const topY = Math.max(...aliveBots.map((b) => b.y));
+    const targetDeck = topY > 8 ? 0 : topY > 2.5 ? 1 : 2;
+    const candidates = this.tiles.filter(
+      (t) =>
+        t.deck === targetDeck &&
+        t.state === 'solid' &&
+        t.kind === 'normal' &&
+        !this.meteors.some((m) => m.tileId === t.id),
+    );
+    for (let i = 0; i < count && candidates.length > 0; i++) {
+      const idx = Math.floor(this.rng() * candidates.length);
+      const [tile] = candidates.splice(idx, 1);
+      const targetY = tile.baseY + HEX_TILE_THICKNESS * 0.5;
+      this.meteors.push({
+        id: this.nextMeteorId++,
+        tileId: tile.id,
+        x: tile.x,
+        targetY,
+        y: targetY + 18,
+        z: tile.z,
+        warningMs: 0,
+        maxWarningMs: METEOR_WARNING_MS,
+        impacted: false,
+      });
+    }
+  }
+
+  private updateMeteors(dtMs: number): void {
+    for (const m of this.meteors) {
+      if (m.impacted) continue;
+      m.warningMs += dtMs;
+      const ratio = Math.min(1, m.warningMs / m.maxWarningMs);
+      m.y = m.targetY + (1 - ratio * ratio) * 18;
+      if (m.warningMs >= m.maxWarningMs) {
+        m.impacted = true;
+        const tile = this.tiles.find((t) => t.id === m.tileId);
+        if (tile && tile.kind === 'normal' && tile.state !== 'gone') {
+          tile.state = 'falling';
+          tile.vy = -4.0;
+          tile.rotX = (this.rng() - 0.5) * 3.2;
+          tile.rotZ = (this.rng() - 0.5) * 3.2;
+        }
+        this.emit({ type: 'meteor_impact', x: m.x, y: m.targetY, z: m.z });
+      }
+    }
+    this.meteors = this.meteors.filter((m) => !m.impacted);
+  }
+
   private updateTiles(dtMs: number, dtSec: number, crackLimitMs: number): void {
     for (const t of this.tiles) {
       if (t.state === 'cracking') {
@@ -377,7 +518,7 @@ export class ArenaEngine {
         }
       } else if (t.state === 'falling') {
         t.fallTimerMs += dtMs;
-        t.vy += GRAVITY * 0.55 * dtSec;
+        t.vy += BASE_GRAVITY * 0.55 * dtSec;
         t.y += t.vy * dtSec;
         if (t.fallTimerMs >= TILE_FALL_MAX_MS) {
           t.state = 'gone';
@@ -391,12 +532,14 @@ export class ArenaEngine {
     input: PlayerInputState,
     dtMs: number,
     dtSec: number,
+    gravity: number,
   ): void {
     bot.squashScale += (1 - bot.squashScale) * Math.min(1, dtSec * 12);
 
-    if (bot.dashCooldownMs > 0) {
-      bot.dashCooldownMs = Math.max(0, bot.dashCooldownMs - dtMs);
-    }
+    if (bot.dashCooldownMs > 0) bot.dashCooldownMs = Math.max(0, bot.dashCooldownMs - dtMs);
+    if (bot.shieldMs > 0) bot.shieldMs = Math.max(0, bot.shieldMs - dtMs);
+    if (bot.turboMs > 0) bot.turboMs = Math.max(0, bot.turboMs - dtMs);
+    if (bot.cryoMs > 0) bot.cryoMs = Math.max(0, bot.cryoMs - dtMs);
 
     if (input.jumpPressed) {
       bot.jumpBufferMs = JUMP_BUFFER_MS;
@@ -417,7 +560,7 @@ export class ArenaEngine {
 
     if (input.dashPressed && bot.dashCooldownMs <= 0) {
       bot.dashTimerMs = DASH_DURATION_MS;
-      bot.dashCooldownMs = DASH_COOLDOWN_MS;
+      bot.dashCooldownMs = bot.turboMs > 0 ? DASH_COOLDOWN_MS * 0.55 : DASH_COOLDOWN_MS;
       bot.dashDirX = mag > 0.1 ? ix : Math.sin(bot.facingAngle);
       bot.dashDirZ = mag > 0.1 ? iz : Math.cos(bot.facingAngle);
       bot.vy = Math.max(bot.vy, 2.4);
@@ -425,13 +568,14 @@ export class ArenaEngine {
       this.emit({ type: 'dash', botId: bot.id });
     }
 
+    const activeMoveSpeed = bot.turboMs > 0 ? MOVE_SPEED * TURBO_MULTIPLIER : MOVE_SPEED;
     if (bot.dashTimerMs > 0) {
       bot.dashTimerMs = Math.max(0, bot.dashTimerMs - dtMs);
       bot.vx = bot.dashDirX * DASH_SPEED;
       bot.vz = bot.dashDirZ * DASH_SPEED;
     } else {
-      const targetVx = ix * MOVE_SPEED;
-      const targetVz = iz * MOVE_SPEED;
+      const targetVx = ix * activeMoveSpeed;
+      const targetVz = iz * activeMoveSpeed;
       const accel = bot.grounded ? 16 : 9;
       const blend = Math.min(1, accel * dtSec);
       bot.vx += (targetVx - bot.vx) * blend;
@@ -454,7 +598,7 @@ export class ArenaEngine {
     }
 
     const prevY = bot.y;
-    bot.vy += GRAVITY * dtSec;
+    bot.vy += gravity * dtSec;
     bot.x += bot.vx * dtSec;
     bot.z += bot.vz * dtSec;
     bot.y += bot.vy * dtSec;
@@ -466,10 +610,10 @@ export class ArenaEngine {
 
       if (bot.vy <= 0 && prevY >= surfaceY - 0.35 && bot.y <= surfaceY) {
         const wasAirborne = !bot.grounded;
+        const impactVy = bot.vy;
         bot.y = surfaceY;
 
         if (support.kind === 'bounce') {
-          // Reusable Bounce Pad launches player up 1 full deck!
           bot.vy = BOUNCE_VELOCITY;
           bot.grounded = false;
           bot.coyoteMs = 0;
@@ -479,8 +623,14 @@ export class ArenaEngine {
         } else {
           bot.vy = 0;
           bot.grounded = true;
-          if (wasAirborne) bot.squashScale = 0.76;
-          if (support.state === 'solid') {
+          if (wasAirborne) {
+            bot.squashScale = 0.76;
+            if (impactVy < -6) {
+              this.emit({ type: 'land', botId: bot.id, x: bot.x, y: surfaceY, z: bot.z });
+            }
+          }
+          // Cryo Lock keeps tiles solid underfoot!
+          if (support.state === 'solid' && bot.cryoMs <= 0) {
             support.state = 'cracking';
             support.crackTimerMs = 0;
             bot.tilesDropped += 1;
@@ -537,19 +687,38 @@ export class ArenaEngine {
           const aDashing = a.dashTimerMs > 0;
           const bDashing = b.dashTimerMs > 0;
           if (aDashing && !bDashing) {
-            b.vx = nx * KNOCKBACK_SPEED;
-            b.vz = nz * KNOCKBACK_SPEED;
-            b.vy = Math.max(b.vy, 4.2);
-            b.lastBumpedBy = a.id;
-            b.lastBumpedAtMs = this.elapsedMs;
-            this.emit({ type: 'bump', attackerId: a.id, victimId: b.id });
+            if (b.shieldMs > 0) {
+              // Shield reflects knockback back onto attacker!
+              a.vx = -nx * KNOCKBACK_SPEED * 0.9;
+              a.vz = -nz * KNOCKBACK_SPEED * 0.9;
+              a.vy = Math.max(a.vy, 4.0);
+              a.lastBumpedBy = b.id;
+              a.lastBumpedAtMs = this.elapsedMs;
+              this.emit({ type: 'bump', attackerId: b.id, victimId: a.id, reflected: true });
+            } else {
+              b.vx = nx * KNOCKBACK_SPEED;
+              b.vz = nz * KNOCKBACK_SPEED;
+              b.vy = Math.max(b.vy, 4.2);
+              b.lastBumpedBy = a.id;
+              b.lastBumpedAtMs = this.elapsedMs;
+              this.emit({ type: 'bump', attackerId: a.id, victimId: b.id });
+            }
           } else if (bDashing && !aDashing) {
-            a.vx = -nx * KNOCKBACK_SPEED;
-            a.vz = -nz * KNOCKBACK_SPEED;
-            a.vy = Math.max(a.vy, 4.2);
-            a.lastBumpedBy = b.id;
-            a.lastBumpedAtMs = this.elapsedMs;
-            this.emit({ type: 'bump', attackerId: b.id, victimId: a.id });
+            if (a.shieldMs > 0) {
+              b.vx = nx * KNOCKBACK_SPEED * 0.9;
+              b.vz = nz * KNOCKBACK_SPEED * 0.9;
+              b.vy = Math.max(b.vy, 4.0);
+              b.lastBumpedBy = a.id;
+              b.lastBumpedAtMs = this.elapsedMs;
+              this.emit({ type: 'bump', attackerId: a.id, victimId: b.id, reflected: true });
+            } else {
+              a.vx = -nx * KNOCKBACK_SPEED;
+              a.vz = -nz * KNOCKBACK_SPEED;
+              a.vy = Math.max(a.vy, 4.2);
+              a.lastBumpedBy = b.id;
+              a.lastBumpedAtMs = this.elapsedMs;
+              this.emit({ type: 'bump', attackerId: b.id, victimId: a.id });
+            }
           } else {
             a.vx -= nx * 2.2;
             a.vz -= nz * 2.2;
@@ -594,10 +763,49 @@ export class ArenaEngine {
     }
   }
 
+  private updatePowerUps(dtMs: number): void {
+    for (const p of this.powerUps) {
+      if (p.collected) continue;
+      const tile = this.tiles.find((t) => t.id === p.tileId);
+      if (!tile || tile.state === 'falling' || tile.state === 'gone') {
+        p.collected = true;
+      }
+    }
+
+    for (const p of this.powerUps) {
+      if (p.collected) continue;
+      for (const bot of this.bots) {
+        if (!bot.alive) continue;
+        const dist = Math.hypot(bot.x - p.x, bot.z - p.z);
+        if (dist <= 1.1 && Math.abs(bot.y + 0.6 - p.y) <= 1.5) {
+          p.collected = true;
+          bot.score += POWERUP_POINTS;
+          if (p.kind === 'shield') {
+            bot.shieldMs = SHIELD_DURATION_MS;
+          } else if (p.kind === 'turbo') {
+            bot.turboMs = TURBO_DURATION_MS;
+            bot.dashCooldownMs = 0;
+          } else if (p.kind === 'cryo') {
+            bot.cryoMs = CRYO_DURATION_MS;
+          }
+          this.emit({ type: 'powerup', botId: bot.id, kind: p.kind, x: p.x, y: p.y, z: p.z });
+          break;
+        }
+      }
+    }
+
+    this.powerUps = this.powerUps.filter((p) => !p.collected);
+
+    this.powerUpSpawnCooldownMs -= dtMs;
+    if (this.powerUpSpawnCooldownMs <= 0 && this.powerUps.length < MAX_ACTIVE_POWERUPS) {
+      this.spawnPowerUp();
+      this.powerUpSpawnCooldownMs = 6800;
+    }
+  }
+
   private spawnSkyShard(): void {
     const aliveBots = this.bots.filter((b) => b.alive);
     if (aliveBots.length === 0) return;
-
     const topY = Math.max(...aliveBots.map((b) => b.y));
     const preferredDeck = topY > 8 ? 0 : topY > 2.5 ? 1 : 2;
     const candidates = this.tiles.filter(
@@ -605,7 +813,8 @@ export class ArenaEngine {
         t.state === 'solid' &&
         t.kind === 'normal' &&
         t.deck >= preferredDeck &&
-        !this.shards.some((s) => s.tileId === t.id),
+        !this.shards.some((s) => s.tileId === t.id) &&
+        !this.powerUps.some((p) => p.tileId === t.id),
     );
     if (candidates.length === 0) return;
     const picked = candidates[Math.floor(this.rng() * candidates.length)];
@@ -615,6 +824,35 @@ export class ArenaEngine {
       tileId: picked.id,
       x: picked.x,
       y: picked.baseY + HEX_TILE_THICKNESS * 0.5 + 0.95,
+      z: picked.z,
+      collected: false,
+    });
+  }
+
+  private spawnPowerUp(): void {
+    const aliveBots = this.bots.filter((b) => b.alive);
+    if (aliveBots.length === 0) return;
+    const topY = Math.max(...aliveBots.map((b) => b.y));
+    const preferredDeck = topY > 8 ? 0 : topY > 2.5 ? 1 : 2;
+    const candidates = this.tiles.filter(
+      (t) =>
+        t.state === 'solid' &&
+        t.kind === 'normal' &&
+        t.deck >= preferredDeck &&
+        !this.shards.some((s) => s.tileId === t.id) &&
+        !this.powerUps.some((p) => p.tileId === t.id),
+    );
+    if (candidates.length === 0) return;
+    const picked = candidates[Math.floor(this.rng() * candidates.length)];
+    const kinds: PowerUpKind[] = ['shield', 'turbo', 'cryo'];
+    const kind = kinds[Math.floor(this.rng() * kinds.length)];
+    this.powerUps.push({
+      id: this.nextPowerUpId++,
+      kind,
+      deck: picked.deck,
+      tileId: picked.id,
+      x: picked.x,
+      y: picked.baseY + HEX_TILE_THICKNESS * 0.5 + 1.0,
       z: picked.z,
       collected: false,
     });
@@ -686,9 +924,12 @@ export class ArenaEngine {
       remainingMs: Math.max(0, ROUND_MAX_MS - this.elapsedMs),
       countdownValue: Math.max(0, Math.ceil(this.countdownRemainingMs / COUNTDOWN_STEP_MS)),
       aliveCount: this.bots.filter((b) => b.alive).length,
+      activeEvent: this.activeEvent ? { ...this.activeEvent } : null,
       tiles: this.tiles,
       bots: this.bots,
       shards: this.shards,
+      powerUps: this.powerUps,
+      meteors: this.meteors,
       lastResult: this.lastResult,
     };
   }

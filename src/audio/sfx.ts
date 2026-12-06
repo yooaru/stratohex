@@ -60,6 +60,18 @@ export class SoundEngine {
         this.tone(1046, 0.11, 'sine', 0.14, 0.06);
         this.tone(1318, 0.14, 'triangle', 0.12, 0.12);
         break;
+      case 'powerup':
+        this.tone(587, 0.08, 'triangle', 0.15, 0);
+        this.tone(880, 0.1, 'triangle', 0.15, 0.06);
+        this.tone(1175, 0.16, 'sine', 0.16, 0.12);
+        break;
+      case 'sky_event':
+        this.tone(440, 0.12, 'sawtooth', 0.12, 0);
+        this.tone(660, 0.18, 'sawtooth', 0.13, 0.11);
+        break;
+      case 'meteor_impact':
+        this.sweep(150, 48, 0.28, 'sawtooth', 0.18);
+        break;
       case 'eliminated':
         this.sweep(360, 95, 0.34, 'sawtooth', 0.15);
         break;

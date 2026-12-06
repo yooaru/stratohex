@@ -4,7 +4,21 @@ export type PlayMode = 'solo' | 'duel' | 'online';
 
 export type StageId = 'classic' | 'ring' | 'bounce' | 'bridges';
 
-export type HatId = 'antenna' | 'headset' | 'crown' | 'cat_ears' | 'halo';
+export type ChassisId = 'runner' | 'mech' | 'aero';
+
+export type HatId =
+  | 'antenna'
+  | 'headset'
+  | 'crown'
+  | 'cat_ears'
+  | 'halo'
+  | 'crest'
+  | 'horns'
+  | 'wings';
+
+export type PowerUpKind = 'shield' | 'turbo' | 'cryo';
+
+export type SkyEventKind = 'meteor' | 'low_grav' | 'shard_shower';
 
 export type TileKind = 'normal' | 'bounce';
 
@@ -15,12 +29,13 @@ export type TierRank = 'ROOKIE' | 'CHALLENGER' | 'PRO' | 'ALL-STAR' | 'SKY KING'
 export interface BotAppearance {
   colorHex: string;
   accentHex: string;
+  chassis: ChassisId;
   hat: HatId;
 }
 
 export interface HexTile {
   id: number;
-  deck: number; // 0 = top (ORBIT), 1 = mid (STRATO), 2 = bottom (CLOUD)
+  deck: number;
   q: number;
   r: number;
   kind: TileKind;
@@ -37,8 +52,8 @@ export interface HexTile {
 }
 
 export interface PlayerInputState {
-  moveX: number; // -1..1
-  moveZ: number; // -1..1
+  moveX: number;
+  moveZ: number;
   jumpPressed: boolean;
   dashPressed: boolean;
 }
@@ -50,6 +65,7 @@ export interface CloudBot {
   playerSlot: 1 | 2 | null;
   colorHex: string;
   accentHex: string;
+  chassis: ChassisId;
   hat: HatId;
   x: number;
   y: number;
@@ -65,6 +81,9 @@ export interface CloudBot {
   dashCooldownMs: number;
   dashDirX: number;
   dashDirZ: number;
+  shieldMs: number;
+  turboMs: number;
+  cryoMs: number;
   squashScale: number;
   alive: boolean;
   eliminatedAtMs: number | null;
@@ -87,14 +106,47 @@ export interface SkyShard {
   collected: boolean;
 }
 
+export interface PowerUpPickup {
+  id: number;
+  kind: PowerUpKind;
+  deck: number;
+  tileId: number;
+  x: number;
+  y: number;
+  z: number;
+  collected: boolean;
+}
+
+export interface MeteorStrike {
+  id: number;
+  tileId: number;
+  x: number;
+  targetY: number;
+  y: number;
+  z: number;
+  warningMs: number;
+  maxWarningMs: number;
+  impacted: boolean;
+}
+
+export interface ActiveSkyEvent {
+  kind: SkyEventKind;
+  label: string;
+  remainingMs: number;
+}
+
 export type ArenaEvent =
   | { type: 'countdown_tick'; value: number }
   | { type: 'jump'; botId: string }
+  | { type: 'land'; botId: string; x: number; y: number; z: number }
   | { type: 'bounce'; botId: string; x: number; y: number; z: number }
   | { type: 'dash'; botId: string }
-  | { type: 'bump'; attackerId: string; victimId: string }
+  | { type: 'bump'; attackerId: string; victimId: string; reflected?: boolean }
   | { type: 'tile_crack'; deck: number }
   | { type: 'shard'; botId: string; x: number; y: number; z: number }
+  | { type: 'powerup'; botId: string; kind: PowerUpKind; x: number; y: number; z: number }
+  | { type: 'sky_event'; kind: SkyEventKind; label: string }
+  | { type: 'meteor_impact'; x: number; y: number; z: number }
   | { type: 'eliminated'; botId: string; name: string; killerId: string | null }
   | { type: 'round_end'; result: RoundResult };
 
@@ -138,8 +190,11 @@ export interface ArenaSnapshot {
   remainingMs: number;
   countdownValue: number;
   aliveCount: number;
+  activeEvent: ActiveSkyEvent | null;
   tiles: readonly HexTile[];
   bots: readonly CloudBot[];
   shards: readonly SkyShard[];
+  powerUps: readonly PowerUpPickup[];
+  meteors: readonly MeteorStrike[];
   lastResult: RoundResult | null;
 }
