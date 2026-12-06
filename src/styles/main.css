@@ -346,6 +346,104 @@ button:disabled {
   text-shadow: 0 0 42px rgba(0, 174, 239, 0.8), 0 8px 32px rgba(0, 0, 0, 0.55);
 }
 
+.countdown-banner.pop {
+  animation: countdownPop 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes countdownPop {
+  0% {
+    transform: scale(1.48);
+    opacity: 0.3;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* LIVE 3-DECK VERTICAL ALTITUDE RADAR */
+.deck-radar {
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 22;
+  width: 146px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: var(--obsidian);
+  border: 1px solid var(--hairline);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4);
+}
+
+.radar-title {
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+}
+
+.radar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.radar-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.radar-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.radar-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.radar-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 6px currentColor;
+}
+
+.radar-dot.human {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid #ffffff;
+}
+
+.radar-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.radar-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 180ms ease;
+}
+
 /* FLOATING BOTTOM PLAYER PLATES (IN-GAME) */
 .hud-bottom {
   position: absolute;
@@ -1007,8 +1105,37 @@ button:disabled {
 }
 
 /* LIVE 3D SHOWCASE CALLOUT (BOTTOM-RIGHT OF LOBBY) */
-.showcase-callout {
+.showcase-right {
   align-self: flex-end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  transition: opacity 160ms ease, transform 180ms ease;
+}
+
+.drag-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(7, 14, 29, 0.72);
+  border: 1px solid var(--hairline);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-dim);
+  backdrop-filter: blur(10px);
+  transition: opacity 260ms ease;
+}
+
+.drag-hint.dismissed {
+  opacity: 0;
+}
+
+.showcase-callout {
   text-align: right;
   max-width: 340px;
   padding: 14px 18px;
@@ -1018,13 +1145,20 @@ button:disabled {
   border-right: 3px solid var(--accent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  transition: opacity 160ms ease, transform 180ms ease;
 }
 
-.arena-wrap.drawer-open .showcase-callout {
+.arena-wrap.drawer-open .showcase-right {
   opacity: 0;
   transform: translateX(18px);
   pointer-events: none;
+}
+
+.arena-wrap.lobby-drag #scene-mount {
+  cursor: grab;
+}
+
+.arena-wrap.lobby-drag.dragging #scene-mount {
+  cursor: grabbing;
 }
 
 .callout-eyebrow {
@@ -1480,7 +1614,8 @@ button:disabled {
     padding: 64px 12px 12px;
     justify-content: center;
   }
-  .showcase-callout {
+  .showcase-right,
+  .deck-radar {
     display: none;
   }
   .scoreboard {

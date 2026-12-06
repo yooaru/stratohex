@@ -64,7 +64,14 @@
             <button class="util-btn" id="btn-booth-mode" type="button" title="Toggle Event Booth Kiosk Mode">
               <span>KIOSK</span>
             </button>
-            <button class="util-btn icon-only" id="btn-mute" type="button" aria-label="Toggle Sound" title="Toggle SFX">
+            <button class="util-btn" id="btn-music" type="button" title="Toggle Synth Music">
+              <svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M8 14.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm8-1.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" />
+                <path d="M8 14.5V5l8-1.5V13" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>BGM</span>
+            </button>
+            <button class="util-btn icon-only" id="btn-mute" type="button" aria-label="Toggle Sound" title="Toggle All Audio">
               <svg class="ico" id="ico-sound-on" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
                 <path d="M3 8h3.5L11 4.5v11L6.5 12H3V8Z" stroke-linejoin="round" />
                 <path d="M14 7.2a4.2 4.2 0 0 1 0 5.6M16.2 5a7 7 0 0 1 0 10" stroke-linecap="round" />
@@ -77,10 +84,35 @@
           </div>
         </header>
 
-        <!-- IN-GAME EVENT BANNER, KILL FEED & COUNTDOWN -->
+        <!-- IN-GAME EVENT BANNER, KILL FEED, DECK RADAR & COUNTDOWN -->
         <div class="event-banner hidden" id="event-banner"></div>
         <div class="kill-feed hidden" id="kill-feed"></div>
         <div class="countdown-banner hidden" id="countdown-banner">3</div>
+
+        <aside class="deck-radar hidden" id="deck-radar" aria-label="3-Deck Integrity Radar">
+          <div class="radar-title">DECKS</div>
+          <div class="radar-row" data-deck="0">
+            <div class="radar-row-head">
+              <span class="radar-label">L1 ORBIT</span>
+              <span class="radar-dots" id="radar-dots-0"></span>
+            </div>
+            <div class="radar-bar"><div class="radar-fill" id="radar-fill-0"></div></div>
+          </div>
+          <div class="radar-row" data-deck="1">
+            <div class="radar-row-head">
+              <span class="radar-label">L2 STRATO</span>
+              <span class="radar-dots" id="radar-dots-1"></span>
+            </div>
+            <div class="radar-bar"><div class="radar-fill" id="radar-fill-1"></div></div>
+          </div>
+          <div class="radar-row" data-deck="2">
+            <div class="radar-row-head">
+              <span class="radar-label">L3 CLOUD</span>
+              <span class="radar-dots" id="radar-dots-2"></span>
+            </div>
+            <div class="radar-bar"><div class="radar-fill" id="radar-fill-2"></div></div>
+          </div>
+        </aside>
 
         <!-- IN-GAME FLOATING PLAYER PLATES & POWER-UP BUFFS -->
         <div class="hud-bottom hidden" id="hud-bottom">
@@ -216,10 +248,18 @@
           </aside>
 
           <!-- LIVE UNOBSTRUCTED 3D STAGE & BOT CALLOUT (BOTTOM-RIGHT) -->
-          <div class="showcase-callout">
-            <div class="callout-eyebrow" id="showcase-bot-spec">RUNNER · PRO HEADSET</div>
-            <div class="callout-stage" id="showcase-stage-name">ORBITAL CORE</div>
-            <p class="callout-desc" id="stage-desc"></p>
+          <div class="showcase-right">
+            <div class="drag-hint" id="drag-hint">
+              <svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M4 10h12M7 7l-3 3 3 3M13 7l3 3-3 3" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>DRAG TO ROTATE 3D BOT</span>
+            </div>
+            <div class="showcase-callout">
+              <div class="callout-eyebrow" id="showcase-bot-spec">RUNNER · PRO HEADSET</div>
+              <div class="callout-stage" id="showcase-stage-name">ORBITAL CORE</div>
+              <p class="callout-desc" id="stage-desc"></p>
+            </div>
           </div>
         </div>
 

@@ -53,6 +53,7 @@ function bootstrap(): void {
     {
       onLobbyFocusSlot: (slot) => scene3d.setLobbyFocusSlot(slot),
       onLobbyCelebrate: () => scene3d.triggerLobbyCelebrate(),
+      onLobbyDragRotate: (dx) => scene3d.rotateLobbyBot(dx),
     },
   );
   const input = new InputManager(() => ui.getSelectedMode());

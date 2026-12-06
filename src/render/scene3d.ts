@@ -67,6 +67,61 @@ interface MeteorVisual {
   warningRing: THREE.Mesh;
 }
 
+interface FloatingPopup {
+  sprite: THREE.Sprite;
+  ageMs: number;
+  lifeMs: number;
+  startY: number;
+}
+
+interface TrailRing {
+  mesh: THREE.Mesh;
+  ageMs: number;
+  lifeMs: number;
+}
+
+interface WindStreak {
+  mesh: THREE.Mesh;
+  speed: number;
+  baseX: number;
+  baseZ: number;
+}
+
+function createFloatingPopupSprite(text: string, colorHex: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 384;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 384, 96);
+
+  ctx.font = '800 38px "Chakra Petch", system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgba(4, 10, 22, 0.9)';
+  ctx.strokeText(text, 192, 48);
+
+  ctx.shadowColor = colorHex;
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = colorHex;
+  ctx.fillText(text, 192, 48);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.8, 0.7, 1);
+  return sprite;
+}
+
 function createBeveledHexGeometry(radius: number, thickness: number): THREE.BufferGeometry {
   const shape = new THREE.Shape();
   const bevelSize = 0.055;
@@ -827,9 +882,17 @@ export class Scene3D {
 
   private particles: BurstParticle[] = [];
   private shockwaves: ShockwaveRing[] = [];
+  private popups: FloatingPopup[] = [];
+  private trailRings: TrailRing[] = [];
+  private windStreaks: WindStreak[] = [];
+  private lobbyPedestal = new THREE.Group();
+  private lobbyPedestalInner!: THREE.Mesh;
+  private lobbyPedestalOuter!: THREE.Mesh;
 
   private particleGeo = new THREE.OctahedronGeometry(0.15, 0);
+  private confettiGeo = new THREE.BoxGeometry(0.18, 0.04, 0.12);
   private shockwaveGeo = new THREE.RingGeometry(0.45, 0.7, 28);
+  private trailGeo = new THREE.TorusGeometry(0.42, 0.032, 6, 18);
   private shardGeo = new THREE.OctahedronGeometry(0.4, 0);
   private shardMat = new THREE.MeshStandardMaterial({
     color: 0x7dd3fc,
@@ -852,7 +915,12 @@ export class Scene3D {
   private camCurrentPos = new THREE.Vector3(0, 22, 18);
   private camLookAt = new THREE.Vector3(0, 10, 0);
   private shakeMs = 0;
+  private fovKick = 0;
+  private lastTrailEmitMs = 0;
   private lobbyFocusSlot: 1 | 2 = 1;
+  private lobbySpinAngle = 0.35;
+  private lobbySpinVel = 0;
+  private lobbyUserDragged = false;
   private celebrateUntilMs = 0;
 
   constructor(private container: HTMLElement) {
@@ -898,6 +966,12 @@ export class Scene3D {
 
   public setLobbyFocusSlot(slot: 1 | 2): void {
     this.lobbyFocusSlot = slot;
+  }
+
+  public rotateLobbyBot(deltaX: number): void {
+    this.lobbyUserDragged = true;
+    this.lobbySpinAngle += deltaX * 0.011;
+    this.lobbySpinVel = deltaX * 0.008;
   }
 
   public triggerLobbyCelebrate(): void {
@@ -1084,6 +1158,58 @@ export class Scene3D {
       this.scene.add(ring);
       this.skyRings.push(ring);
     });
+
+    // 6. Rising Stratosphere Wind Streaks around the stadium perimeter
+    const streakGeo = new THREE.BoxGeometry(0.045, 2.2, 0.045);
+    const streakMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    });
+    for (let i = 0; i < 34; i++) {
+      const ang = (i / 34) * Math.PI * 2 + (i % 5) * 0.13;
+      const rad = 11.2 + (i % 6) * 2.1;
+      const bx = Math.cos(ang) * rad;
+      const bz = Math.sin(ang) * rad;
+      const mesh = new THREE.Mesh(streakGeo, streakMat);
+      mesh.position.set(bx, -10 + Math.random() * 28, bz);
+      this.scene.add(mesh);
+      this.windStreaks.push({
+        mesh,
+        speed: 2.2 + (i % 5) * 0.85,
+        baseX: bx,
+        baseZ: bz,
+      });
+    }
+
+    // 7. Holographic Turntable Pedestal Emitter (visible under showcased bot in Hangar Lobby)
+    this.lobbyPedestalInner = new THREE.Mesh(
+      new THREE.RingGeometry(0.72, 0.8, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.82,
+        toneMapped: false,
+      }),
+    );
+    this.lobbyPedestalInner.rotation.x = -Math.PI / 2;
+
+    this.lobbyPedestalOuter = new THREE.Mesh(
+      new THREE.RingGeometry(1.02, 1.07, 6),
+      new THREE.MeshBasicMaterial({
+        color: 0x7dd3fc,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.55,
+        toneMapped: false,
+      }),
+    );
+    this.lobbyPedestalOuter.rotation.x = -Math.PI / 2;
+    this.lobbyPedestal.add(this.lobbyPedestalInner, this.lobbyPedestalOuter);
+    this.lobbyPedestal.visible = false;
+    this.scene.add(this.lobbyPedestal);
   }
 
   private applyStageTheme(stage: StageId): void {
@@ -1137,30 +1263,103 @@ export class Scene3D {
     if (event.type === 'bump') {
       this.shakeMs = 210;
       const victim = snapshot.bots.find((b) => b.id === event.victimId);
+      const attacker = snapshot.bots.find((b) => b.id === event.attackerId);
+      if (attacker?.isHuman || victim?.isHuman) this.fovKick = Math.max(this.fovKick, 3.2);
       if (victim) {
         this.spawnBurst(victim.x, victim.y + 0.6, victim.z, 0xfacc15, 14);
         this.spawnShockwave(victim.x, victim.y + 0.15, victim.z, 0xfacc15, 2.8);
+        this.spawnPopup(
+          victim.x,
+          victim.y + 1.8,
+          victim.z,
+          event.reflected ? 'DEFLECTED!' : 'BUMP!',
+          event.reflected ? '#38BDF8' : '#FACC15',
+        );
       }
     } else if (event.type === 'land') {
       this.spawnShockwave(event.x, event.y + 0.05, event.z, 0x38bdf8, 1.4);
     } else if (event.type === 'bounce') {
+      const bot = snapshot.bots.find((b) => b.id === event.botId);
+      if (bot?.isHuman) this.fovKick = Math.max(this.fovKick, 4.8);
       this.spawnBurst(event.x, event.y + 0.2, event.z, 0x10b981, 16);
       this.spawnShockwave(event.x, event.y + 0.08, event.z, 0x10b981, 3.0);
+      this.spawnPopup(event.x, event.y + 1.6, event.z, 'UPDRAFT!', '#34D399');
     } else if (event.type === 'shard') {
       this.spawnBurst(event.x, event.y, event.z, 0x7dd3fc, 14);
+      this.spawnPopup(event.x, event.y + 1.2, event.z, '+250 SHARD', '#7DD3FC');
     } else if (event.type === 'powerup') {
       const hex = event.kind === 'shield' ? 0x00aeef : event.kind === 'turbo' ? 0xfacc15 : 0x67e8f9;
+      const css = event.kind === 'shield' ? '#38BDF8' : event.kind === 'turbo' ? '#FACC15' : '#67E8F9';
+      const label = event.kind === 'shield' ? 'SHIELD +120' : event.kind === 'turbo' ? 'TURBO +120' : 'CRYO +120';
       this.spawnBurst(event.x, event.y, event.z, hex, 16);
       this.spawnShockwave(event.x, event.y - 0.4, event.z, hex, 2.6);
+      this.spawnPopup(event.x, event.y + 1.3, event.z, label, css);
     } else if (event.type === 'meteor_impact') {
       this.shakeMs = 260;
       this.spawnBurst(event.x, event.y + 0.3, event.z, 0xff5a1f, 22);
       this.spawnShockwave(event.x, event.y + 0.1, event.z, 0xff3b5c, 4.2);
     } else if (event.type === 'dash') {
       const bot = snapshot.bots.find((b) => b.id === event.botId);
-      if (bot) this.spawnBurst(bot.x, bot.y + 0.4, bot.z, new THREE.Color(bot.colorHex).getHex(), 9);
+      if (bot) {
+        if (bot.isHuman) this.fovKick = Math.max(this.fovKick, 4.2);
+        this.spawnBurst(bot.x, bot.y + 0.4, bot.z, new THREE.Color(bot.colorHex).getHex(), 9);
+      }
     } else if (event.type === 'eliminated') {
       this.shakeMs = 220;
+      if (event.killerId) {
+        const killer = snapshot.bots.find((b) => b.id === event.killerId);
+        if (killer) {
+          this.spawnPopup(killer.x, killer.y + 2.1, killer.z, '+300 KO!', '#FACC15');
+        }
+      }
+    } else if (event.type === 'round_end') {
+      const winner = snapshot.bots.find((b) => b.name === event.result.winnerName) ?? snapshot.bots[0];
+      if (winner) {
+        this.spawnConfetti(winner.x, winner.y + 2.2, winner.z);
+      }
+    }
+  }
+
+  private spawnPopup(x: number, y: number, z: number, text: string, colorHex: string): void {
+    const sprite = createFloatingPopupSprite(text, colorHex);
+    sprite.position.set(x, y, z);
+    this.scene.add(sprite);
+    this.popups.push({ sprite, ageMs: 0, lifeMs: 920, startY: y });
+  }
+
+  private spawnTrailRing(x: number, y: number, z: number, facingAngle: number, colorHex: number): void {
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(this.trailGeo, mat);
+    mesh.position.set(x, y + 0.65, z);
+    mesh.rotation.y = facingAngle;
+    this.scene.add(mesh);
+    this.trailRings.push({ mesh, ageMs: 0, lifeMs: 260 });
+  }
+
+  private spawnConfetti(x: number, y: number, z: number): void {
+    const palette = [0x00aeef, 0xfacc15, 0xec4899, 0x10b981, 0xf8fafc, 0xa855f7];
+    for (let i = 0; i < 48; i++) {
+      const col = palette[i % palette.length];
+      const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 1 });
+      const mesh = new THREE.Mesh(this.confettiGeo, mat);
+      mesh.position.set(x, y, z);
+      this.scene.add(mesh);
+      const a = Math.random() * Math.PI * 2;
+      const spd = 2.0 + Math.random() * 5.2;
+      this.particles.push({
+        mesh,
+        vx: Math.cos(a) * spd,
+        vy: 5.5 + Math.random() * 5.5,
+        vz: Math.sin(a) * spd,
+        ageMs: 0,
+        lifeMs: 1400 + Math.random() * 700,
+      });
     }
   }
 
@@ -1493,10 +1692,39 @@ export class Scene3D {
           (this.lobbyFocusSlot === 1 && bot.playerSlot === 1));
 
       if (isFocusedLobbyBot) {
-        const showcaseRot = Math.sin(nowMs * 0.0011) * 0.52 + 0.35;
-        vis.bodyGroup.rotation.y = showcaseRot;
+        if (this.lobbyUserDragged) {
+          this.lobbySpinAngle += this.lobbySpinVel;
+          this.lobbySpinVel *= Math.pow(0.08, dtSec);
+          vis.bodyGroup.rotation.y = this.lobbySpinAngle;
+        } else {
+          const showcaseRot = Math.sin(nowMs * 0.0011) * 0.52 + 0.35;
+          this.lobbySpinAngle = showcaseRot;
+          vis.bodyGroup.rotation.y = showcaseRot;
+        }
+        this.lobbyPedestal.visible = true;
+        this.lobbyPedestal.position.set(bot.x, bot.y + 0.03, bot.z);
+        this.lobbyPedestalInner.rotation.z = nowMs * 0.0012;
+        this.lobbyPedestalOuter.rotation.z = -nowMs * 0.0008;
+        (this.lobbyPedestalInner.material as THREE.MeshBasicMaterial).color.set(bot.colorHex);
       } else {
         vis.bodyGroup.rotation.y = bot.facingAngle;
+      }
+
+      // Emit sleek kinetic dash/turbo trail rings behind fast bots
+      if (
+        !isLobby &&
+        bot.alive &&
+        (bot.dashTimerMs > 0 || (bot.turboMs > 0 && speed > 5.5)) &&
+        nowMs - this.lastTrailEmitMs > 42
+      ) {
+        this.lastTrailEmitMs = nowMs;
+        this.spawnTrailRing(
+          bot.x,
+          bot.y,
+          bot.z,
+          bot.facingAngle,
+          bot.turboMs > 0 ? 0xfacc15 : new THREE.Color(bot.colorHex).getHex(),
+        );
       }
 
       const sy = bot.squashScale;
@@ -1727,6 +1955,52 @@ export class Scene3D {
     }
     this.shockwaves = nextWaves;
 
+    if (!isLobby) {
+      this.lobbyPedestal.visible = false;
+    }
+
+    // Rising stratosphere wind streaks (accelerate 3x during Low-Gravity Updraft sky event!)
+    const windMult = snapshot.activeEvent?.kind === 'low_grav' ? 3.2 : 1.0;
+    for (const st of this.windStreaks) {
+      st.mesh.position.y += st.speed * windMult * dtSec;
+      if (st.mesh.position.y > 22) {
+        st.mesh.position.y = -11;
+      }
+    }
+
+    const nextPopups: FloatingPopup[] = [];
+    for (const pop of this.popups) {
+      pop.ageMs += dtMs;
+      if (pop.ageMs >= pop.lifeMs) {
+        this.scene.remove(pop.sprite);
+        pop.sprite.material.map?.dispose();
+        pop.sprite.material.dispose();
+      } else {
+        const r = pop.ageMs / pop.lifeMs;
+        pop.sprite.position.y = pop.startY + r * 1.45;
+        const popScale = r < 0.16 ? 0.65 + (r / 0.16) * 0.45 : 1.1 - r * 0.12;
+        pop.sprite.scale.set(2.8 * popScale, 0.7 * popScale, 1);
+        pop.sprite.material.opacity = r > 0.65 ? Math.max(0, (1 - r) / 0.35) : 1;
+        nextPopups.push(pop);
+      }
+    }
+    this.popups = nextPopups;
+
+    const nextTrails: TrailRing[] = [];
+    for (const tr of this.trailRings) {
+      tr.ageMs += dtMs;
+      if (tr.ageMs >= tr.lifeMs) {
+        this.scene.remove(tr.mesh);
+        (tr.mesh.material as THREE.Material).dispose();
+      } else {
+        const r = tr.ageMs / tr.lifeMs;
+        tr.mesh.scale.setScalar(1 - r * 0.55);
+        (tr.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - r) * 0.65;
+        nextTrails.push(tr);
+      }
+    }
+    this.trailRings = nextTrails;
+
     this.updateCamera(snapshot, nowMs, dtSec);
 
     if (this.composer) {
@@ -1790,6 +2064,15 @@ export class Scene3D {
 
     this.camCurrentPos.lerp(this.camTargetPos, Math.min(1, dtSec * 4.8));
     this.camera.position.copy(this.camCurrentPos);
+
+    if (this.fovKick > 0.02) {
+      this.fovKick = THREE.MathUtils.lerp(this.fovKick, 0, Math.min(1, dtSec * 6.5));
+      this.camera.fov = 44 + this.fovKick;
+      this.camera.updateProjectionMatrix();
+    } else if (this.camera.fov !== 44) {
+      this.camera.fov = 44;
+      this.camera.updateProjectionMatrix();
+    }
 
     if (this.shakeMs > 0) {
       this.shakeMs = Math.max(0, this.shakeMs - dtSec * 1000);

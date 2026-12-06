@@ -26,7 +26,7 @@ import { type NetStatus, type P2PRoomManager, sanitizeRoomCode } from '../net/p2
 
 const KIOSK_IDLE_MS = 20_000;
 const KIOSK_RESULT_RESET_SEC = 15;
-const DASH_COOLDOWN_REF_MS = 2400;
+const DASH_COOLDOWN_REF_MS = 2200;
 
 const CROWN_SVG =
   '<svg class="crown-ico" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M2.5 15.5h15l1-9-4.5 3.5L10 4l-4 6-4.5-3.5 1 9Z"/></svg>';
@@ -40,6 +40,7 @@ const CRYO_SVG =
 export interface UiSceneHooks {
   onLobbyFocusSlot?: (slot: 1 | 2) => void;
   onLobbyCelebrate?: () => void;
+  onLobbyDragRotate?: (deltaX: number) => void;
 }
 
 export class UiController {
@@ -106,8 +107,24 @@ export class UiController {
   private inputRoomCode = document.getElementById('input-room-code') as HTMLInputElement;
   private onlineStatus = document.getElementById('online-status')!;
 
+  private arenaWrap = document.getElementById('arena-wrap')!;
+  private sceneMount = document.getElementById('scene-mount')!;
+  private dragHint = document.getElementById('drag-hint')!;
+  private deckRadar = document.getElementById('deck-radar')!;
+  private radarFills = [
+    document.getElementById('radar-fill-0')!,
+    document.getElementById('radar-fill-1')!,
+    document.getElementById('radar-fill-2')!,
+  ];
+  private radarDots = [
+    document.getElementById('radar-dots-0')!,
+    document.getElementById('radar-dots-1')!,
+    document.getElementById('radar-dots-2')!,
+  ];
+
   private btnStart = document.getElementById('btn-start') as HTMLButtonElement;
   private btnBoothMode = document.getElementById('btn-booth-mode') as HTMLButtonElement;
+  private btnMusic = document.getElementById('btn-music') as HTMLButtonElement;
   private btnMute = document.getElementById('btn-mute') as HTMLButtonElement;
   private icoSoundOn = document.getElementById('ico-sound-on')!;
   private icoSoundOff = document.getElementById('ico-sound-off')!;
@@ -141,6 +158,7 @@ export class UiController {
   private showDebugFps: boolean;
   private drawerOpen = false;
   private lastScreen = '';
+  private lastCountdownShown = -1;
   private lastRecordedId: string | null = null;
   private lastBoothRank = 1;
   private lastResult: RoundResult | null = null;
@@ -217,6 +235,7 @@ export class UiController {
       btn.innerHTML = `<span class="stage-name">${st.name}</span><span class="stage-tag">${st.tag}</span>`;
       btn.addEventListener('click', () => {
         if (this.net.getRole() === 'guest') return;
+        this.sound.playUiClick(740);
         this.selectedStage = st.id;
         this.savePrefs();
         this.syncStageUi();
@@ -240,6 +259,7 @@ export class UiController {
         const target = this.editingSlot === 1 ? this.p1Appearance : this.p2Appearance;
         target.colorHex = skin.colorHex;
         target.accentHex = skin.accentHex;
+        this.sound.playUiClick(820);
         this.savePrefs();
         this.syncCustomizerUi();
         this.pushPreviewToEngine();
@@ -258,6 +278,7 @@ export class UiController {
       btn.addEventListener('click', () => {
         const target = this.editingSlot === 1 ? this.p1Appearance : this.p2Appearance;
         target.chassis = ch.id;
+        this.sound.playUiClick(660);
         this.savePrefs();
         this.syncCustomizerUi();
         this.pushPreviewToEngine();
@@ -276,6 +297,7 @@ export class UiController {
       btn.addEventListener('click', () => {
         const target = this.editingSlot === 1 ? this.p1Appearance : this.p2Appearance;
         target.hat = hat.id;
+        this.sound.playUiClick(900);
         this.savePrefs();
         this.syncCustomizerUi();
         this.pushPreviewToEngine();
@@ -365,11 +387,42 @@ export class UiController {
       }
     });
 
+    this.btnMusic.addEventListener('click', () => {
+      this.sound.unlock();
+      const musicMuted = this.sound.toggleMusic();
+      this.btnMusic.classList.toggle('active', !musicMuted);
+      const lbl = this.btnMusic.querySelector('span');
+      if (lbl) lbl.textContent = musicMuted ? 'BGM OFF' : 'BGM';
+    });
+    this.btnMusic.classList.add('active');
+
     this.btnMute.addEventListener('click', () => {
       const muted = this.sound.toggleMute();
       this.icoSoundOn.classList.toggle('hidden', muted);
       this.icoSoundOff.classList.toggle('hidden', !muted);
       this.btnMute.classList.toggle('active', muted);
+    });
+
+    // Interactive 360° drag-to-rotate showcased Cloud-Bot on the open right side of Hangar Lobby
+    let draggingBot = false;
+    let lastDragX = 0;
+    this.sceneMount.addEventListener('pointerdown', (e) => {
+      if (this.lastScreen !== 'ready') return;
+      draggingBot = true;
+      lastDragX = e.clientX;
+      this.arenaWrap.classList.add('dragging');
+      this.dragHint.classList.add('dismissed');
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!draggingBot) return;
+      const dx = e.clientX - lastDragX;
+      lastDragX = e.clientX;
+      this.sceneHooks.onLobbyDragRotate?.(dx);
+    });
+    window.addEventListener('pointerup', () => {
+      if (!draggingBot) return;
+      draggingBot = false;
+      this.arenaWrap.classList.remove('dragging');
     });
 
     this.btnPlayAgain.addEventListener('click', () => {
@@ -746,6 +799,8 @@ export class UiController {
     const inMatch = snapshot.screen === 'countdown' || snapshot.screen === 'playing';
     this.hudScoreboard.classList.toggle('hidden', !inMatch);
     this.hudBottom.classList.toggle('hidden', !inMatch);
+    this.deckRadar.classList.toggle('hidden', !inMatch);
+    this.arenaWrap.classList.toggle('lobby-drag', snapshot.screen === 'ready');
 
     const secLeft = snapshot.remainingMs / 1000;
     this.hudTime.textContent = secLeft.toFixed(1);
@@ -756,6 +811,36 @@ export class UiController {
     const p2 = snapshot.bots[1];
     const showP2 = snapshot.mode === 'duel' || snapshot.mode === 'online';
     this.hudP2Plate.classList.toggle('hidden', !showP2);
+
+    // Sync adaptive procedural synth BGM state
+    const p1DeckIdx = p1 ? (p1.y > 8 ? 0 : p1.y > 2.5 ? 1 : 2) : 0;
+    const isIntense = secLeft <= 15.0 || p1DeckIdx === 2 || snapshot.aliveCount <= 2;
+    this.sound.setMatchMusicState(snapshot.screen === 'playing', isIntense);
+
+    // Update live 3-Deck Vertical Altitude Radar
+    if (inMatch) {
+      const deckColors = getStagePreset(snapshot.stage).theme.deckColors;
+      const totals = [0, 0, 0];
+      const solids = [0, 0, 0];
+      for (const t of snapshot.tiles) {
+        totals[t.deck] += 1;
+        if (t.state === 'solid' || t.state === 'cracking') solids[t.deck] += 1;
+      }
+      const dotsByDeck: string[][] = [[], [], []];
+      for (const b of snapshot.bots) {
+        if (!b.alive) continue;
+        const dIdx = b.y > 8 ? 0 : b.y > 2.5 ? 1 : 2;
+        dotsByDeck[dIdx].push(
+          `<span class="radar-dot${b.isHuman ? ' human' : ''}" style="background:${b.colorHex};color:${b.colorHex}"></span>`,
+        );
+      }
+      for (let d = 0; d < 3; d++) {
+        const pct = totals[d] > 0 ? Math.round((solids[d] / totals[d]) * 100) : 0;
+        this.radarFills[d].style.width = `${pct}%`;
+        this.radarFills[d].style.background = deckColors[d];
+        this.radarDots[d].innerHTML = dotsByDeck[d].join('');
+      }
+    }
 
     if (p1) {
       this.hudP1Label.textContent = p1.name;
@@ -806,9 +891,16 @@ export class UiController {
     }
 
     if (snapshot.screen === 'countdown' && snapshot.countdownValue > 0) {
-      this.countdownBanner.textContent = String(snapshot.countdownValue);
+      if (this.lastCountdownShown !== snapshot.countdownValue) {
+        this.lastCountdownShown = snapshot.countdownValue;
+        this.countdownBanner.textContent = String(snapshot.countdownValue);
+        this.countdownBanner.classList.remove('pop');
+        void this.countdownBanner.offsetWidth;
+        this.countdownBanner.classList.add('pop');
+      }
       this.countdownBanner.classList.remove('hidden');
     } else {
+      this.lastCountdownShown = -1;
       this.countdownBanner.classList.add('hidden');
     }
 
