@@ -261,6 +261,14 @@ export class SoundEngine {
         this.noiseBurst(0.035, 3400, 'highpass', 0.032);
         break;
       }
+      case 'reforge':
+        this.tone(1046.5, 0.09, 'sine', 0.13);
+        this.tone(1567.98, 0.14, 'triangle', 0.12, 0.045);
+        break;
+      case 'callout':
+        this.tone(659.25, 0.11, 'triangle', 0.14, 0);
+        this.tone(987.77, 0.16, 'sine', 0.15, 0.06);
+        break;
       case 'shard':
         this.tone(783.99, 0.09, 'sine', 0.14, 0);
         this.tone(1046.5, 0.11, 'sine', 0.14, 0.055);

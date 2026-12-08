@@ -71,6 +71,11 @@ const SKY_EVENT_FIRST_MS = 11_000;
 const SKY_EVENT_INTERVAL_MS = 14_000;
 const SKY_EVENT_DURATION_MS = 7000;
 const METEOR_WARNING_MS = 1400;
+const OVERDRIVE_START_MS = ROUND_MAX_MS - 15_000;
+const STORM_COLLAPSE_INTERVAL_MS = 1500;
+const REFORGE_POINTS = 60;
+const CLUTCH_RECOVERY_POINTS = 100;
+const SHIELD_PARRY_POINTS = 150;
 
 type EventListener = (event: ArenaEvent) => void;
 
@@ -107,7 +112,7 @@ export interface RoundConfig {
 export class ArenaEngine {
   private screen: GameScreen = 'ready';
   private mode: PlayMode = 'solo';
-  private stage: StageId = 'classic';
+  private stage: StageId = 'crossfire';
   private seed: string;
   private rng: () => number;
 
@@ -117,6 +122,8 @@ export class ArenaEngine {
   private countdownRemainingMs = 0;
   private lastCountdownTick = 0;
   private elapsedMs = 0;
+  private overdriveAnnounced = false;
+  private stormCollapseCooldownMs = STORM_COLLAPSE_INTERVAL_MS;
 
   private tiles: HexTile[] = [];
   private bots: CloudBot[] = [];
@@ -139,7 +146,7 @@ export class ArenaEngine {
     this.seed = sanitizeSeed(initialSeed ?? getDailyBoothSeed());
     this.rng = createRng(this.seed);
     this.tiles = buildThreeDeckArena(this.stage);
-    this.bots = this.createBots('solo', 'classic', 'PLAYER-1', 'PLAYER-2', false);
+    this.bots = this.createBots('solo', this.stage, 'PLAYER-1', 'PLAYER-2', false);
   }
 
   public onEvent(listener: EventListener): () => void {
@@ -314,6 +321,8 @@ export class ArenaEngine {
     this.shardSpawnCooldownMs = 1400;
     this.powerUpSpawnCooldownMs = 4500;
     this.elapsedMs = 0;
+    this.overdriveAnnounced = false;
+    this.stormCollapseCooldownMs = STORM_COLLAPSE_INTERVAL_MS;
     this.lastResult = null;
     this.screen = 'countdown';
     this.countdownRemainingMs = COUNTDOWN_TOTAL_MS;
@@ -332,6 +341,8 @@ export class ArenaEngine {
     this.activeEvent = null;
     this.nextSkyEventAtMs = 9000;
     this.elapsedMs = 0;
+    this.overdriveAnnounced = false;
+    this.stormCollapseCooldownMs = STORM_COLLAPSE_INTERVAL_MS;
     this.shardSpawnCooldownMs = 1200;
     this.powerUpSpawnCooldownMs = 3600;
   }
@@ -374,6 +385,26 @@ export class ArenaEngine {
     if (this.screen !== 'playing' && this.screen !== 'attract') return;
 
     this.elapsedMs += dtMs;
+    const isOverdrive = this.screen === 'playing' && this.elapsedMs >= OVERDRIVE_START_MS;
+    const scoreMult = isOverdrive ? 2 : 1;
+
+    if (isOverdrive && !this.overdriveAnnounced) {
+      this.overdriveAnnounced = true;
+      this.emit({
+        type: 'callout',
+        label: 'CLUTCH OVERDRIVE · 2X SCORE & STORM COLLAPSE',
+        colorHex: '#FACC15',
+      });
+    }
+
+    if (isOverdrive) {
+      this.stormCollapseCooldownMs -= dtMs;
+      if (this.stormCollapseCooldownMs <= 0) {
+        this.stormCollapseCooldownMs = STORM_COLLAPSE_INTERVAL_MS;
+        this.triggerStormCollapse();
+      }
+    }
+
     const tileCrackMs = getStagePreset(this.stage).crackMs;
     const gravity = this.activeEvent?.kind === 'low_grav' ? LOW_GRAVITY : BASE_GRAVITY;
 
@@ -391,16 +422,16 @@ export class ArenaEngine {
       } else {
         input = computeAiBotInput(bot, this.tiles, this.bots, this.shards);
       }
-      this.stepBot(bot, input, dtMs, dtSec, gravity);
+      this.stepBot(bot, input, dtMs, dtSec, gravity, scoreMult);
     }
 
-    this.resolveBotCollisions();
-    this.updateShards(dtMs);
-    this.updatePowerUps(dtMs);
+    this.resolveBotCollisions(scoreMult);
+    this.updateShards(dtMs, scoreMult);
+    this.updatePowerUps(dtMs, scoreMult);
 
     for (const bot of this.bots) {
       if (bot.alive) {
-        bot.score += 50 * dtSec;
+        bot.score += 50 * scoreMult * dtSec;
       }
     }
 
@@ -437,13 +468,27 @@ export class ArenaEngine {
     }
   }
 
+  private triggerStormCollapse(): void {
+    const aliveBots = this.bots.filter((b) => b.alive);
+    if (aliveBots.length === 0) return;
+    const topY = Math.max(...aliveBots.map((b) => b.y));
+    const targetDeck = topY > 8 ? 0 : topY > 2.5 ? 1 : 2;
+    const outerTiles = this.tiles
+      .filter((t) => t.deck === targetDeck && t.state === 'solid' && t.kind === 'normal')
+      .sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z));
+    for (let i = 0; i < Math.min(2, outerTiles.length); i++) {
+      outerTiles[i].state = 'cracking';
+      outerTiles[i].crackTimerMs = 0;
+    }
+  }
+
   private triggerSkyEvent(kind: SkyEventKind): void {
     const label =
       kind === 'meteor'
-        ? '☄️ METEOR STRIKE!'
+        ? 'METEOR STRIKE'
         : kind === 'low_grav'
-          ? '🌀 LOW-GRAVITY UPDRAFT!'
-          : '💎 SHARD SHOWER!';
+          ? 'LOW-GRAVITY UPDRAFT'
+          : 'SHARD SHOWER';
 
     this.activeEvent = { kind, label, remainingMs: SKY_EVENT_DURATION_MS };
     this.emit({ type: 'sky_event', kind, label });
@@ -533,6 +578,7 @@ export class ArenaEngine {
     dtMs: number,
     dtSec: number,
     gravity: number,
+    scoreMult: number,
   ): void {
     bot.squashScale += (1 - bot.squashScale) * Math.min(1, dtSec * 12);
 
@@ -618,8 +664,20 @@ export class ArenaEngine {
           bot.grounded = false;
           bot.coyoteMs = 0;
           bot.squashScale = 1.42;
-          bot.score += 35;
+          const clutchSave = support.deck >= 1 && impactVy < -6.5;
+          bot.score += (clutchSave ? CLUTCH_RECOVERY_POINTS : 35) * scoreMult;
           this.emit({ type: 'bounce', botId: bot.id, x: support.x, y: surfaceY, z: support.z });
+          if (clutchSave && bot.isHuman) {
+            this.emit({
+              type: 'callout',
+              label: `CLUTCH RECOVERY · ${bot.name} (+${CLUTCH_RECOVERY_POINTS * scoreMult})`,
+              colorHex: '#34D399',
+              botId: bot.id,
+              x: support.x,
+              y: surfaceY + 1.8,
+              z: support.z,
+            });
+          }
         } else {
           bot.vy = 0;
           bot.grounded = true;
@@ -629,12 +687,17 @@ export class ArenaEngine {
               this.emit({ type: 'land', botId: bot.id, x: bot.x, y: surfaceY, z: bot.z });
             }
           }
-          // Cryo Lock keeps tiles solid underfoot!
-          if (support.state === 'solid' && bot.cryoMs <= 0) {
+          // Cryo Re-Forge: Cryo Lock not only prevents cracks, it REPAIRS cracking tiles back to solid!
+          if (bot.cryoMs > 0 && support.state === 'cracking') {
+            support.state = 'solid';
+            support.crackTimerMs = 0;
+            bot.score += REFORGE_POINTS * scoreMult;
+            this.emit({ type: 'reforge', botId: bot.id, x: support.x, y: surfaceY, z: support.z });
+          } else if (support.state === 'solid' && bot.cryoMs <= 0) {
             support.state = 'cracking';
             support.crackTimerMs = 0;
             bot.tilesDropped += 1;
-            bot.score += 10;
+            bot.score += 10 * scoreMult;
             this.emit({ type: 'tile_crack', deck: support.deck });
           }
         }
@@ -654,15 +717,26 @@ export class ArenaEngine {
         const killer = this.bots.find((b) => b.id === bot.lastBumpedBy);
         if (killer) {
           killer.knockouts += 1;
-          killer.score += KNOCKOUT_POINTS;
+          killer.score += KNOCKOUT_POINTS * scoreMult;
           killerId = killer.id;
+          if (killer.knockouts >= 2) {
+            this.emit({
+              type: 'callout',
+              label: `${killer.knockouts}X MULTI-KO · ${killer.name}`,
+              colorHex: '#FACC15',
+              botId: killer.id,
+              x: killer.x,
+              y: killer.y + 2.4,
+              z: killer.z,
+            });
+          }
         }
       }
       this.emit({ type: 'eliminated', botId: bot.id, name: bot.name, killerId });
     }
   }
 
-  private resolveBotCollisions(): void {
+  private resolveBotCollisions(scoreMult: number): void {
     const minDist = BOT_RADIUS * 2;
     for (let i = 0; i < this.bots.length; i++) {
       const a = this.bots[i];
@@ -688,13 +762,24 @@ export class ArenaEngine {
           const bDashing = b.dashTimerMs > 0;
           if (aDashing && !bDashing) {
             if (b.shieldMs > 0) {
-              // Shield reflects knockback back onto attacker!
               a.vx = -nx * KNOCKBACK_SPEED * 0.9;
               a.vz = -nz * KNOCKBACK_SPEED * 0.9;
               a.vy = Math.max(a.vy, 4.0);
               a.lastBumpedBy = b.id;
               a.lastBumpedAtMs = this.elapsedMs;
+              b.score += SHIELD_PARRY_POINTS * scoreMult;
               this.emit({ type: 'bump', attackerId: b.id, victimId: a.id, reflected: true });
+              if (b.isHuman) {
+                this.emit({
+                  type: 'callout',
+                  label: `SHIELD PARRY · ${b.name} (+${SHIELD_PARRY_POINTS * scoreMult})`,
+                  colorHex: '#38BDF8',
+                  botId: b.id,
+                  x: b.x,
+                  y: b.y + 2.0,
+                  z: b.z,
+                });
+              }
             } else {
               b.vx = nx * KNOCKBACK_SPEED;
               b.vz = nz * KNOCKBACK_SPEED;
@@ -710,7 +795,19 @@ export class ArenaEngine {
               b.vy = Math.max(b.vy, 4.0);
               b.lastBumpedBy = a.id;
               b.lastBumpedAtMs = this.elapsedMs;
+              a.score += SHIELD_PARRY_POINTS * scoreMult;
               this.emit({ type: 'bump', attackerId: a.id, victimId: b.id, reflected: true });
+              if (a.isHuman) {
+                this.emit({
+                  type: 'callout',
+                  label: `SHIELD PARRY · ${a.name} (+${SHIELD_PARRY_POINTS * scoreMult})`,
+                  colorHex: '#38BDF8',
+                  botId: a.id,
+                  x: a.x,
+                  y: a.y + 2.0,
+                  z: a.z,
+                });
+              }
             } else {
               a.vx = -nx * KNOCKBACK_SPEED;
               a.vz = -nz * KNOCKBACK_SPEED;
@@ -730,7 +827,7 @@ export class ArenaEngine {
     }
   }
 
-  private updateShards(dtMs: number): void {
+  private updateShards(dtMs: number, scoreMult: number): void {
     for (const s of this.shards) {
       if (s.collected) continue;
       const tile = this.tiles.find((t) => t.id === s.tileId);
@@ -747,7 +844,7 @@ export class ArenaEngine {
         if (dist <= 1.05 && Math.abs(bot.y + 0.6 - s.y) <= 1.5) {
           s.collected = true;
           bot.shardsCollected += 1;
-          bot.score += SHARD_POINTS;
+          bot.score += SHARD_POINTS * scoreMult;
           this.emit({ type: 'shard', botId: bot.id, x: s.x, y: s.y, z: s.z });
           break;
         }
@@ -763,7 +860,7 @@ export class ArenaEngine {
     }
   }
 
-  private updatePowerUps(dtMs: number): void {
+  private updatePowerUps(dtMs: number, scoreMult: number): void {
     for (const p of this.powerUps) {
       if (p.collected) continue;
       const tile = this.tiles.find((t) => t.id === p.tileId);
@@ -779,7 +876,7 @@ export class ArenaEngine {
         const dist = Math.hypot(bot.x - p.x, bot.z - p.z);
         if (dist <= 1.1 && Math.abs(bot.y + 0.6 - p.y) <= 1.5) {
           p.collected = true;
-          bot.score += POWERUP_POINTS;
+          bot.score += POWERUP_POINTS * scoreMult;
           if (p.kind === 'shield') {
             bot.shieldMs = SHIELD_DURATION_MS;
           } else if (p.kind === 'turbo') {
@@ -922,6 +1019,7 @@ export class ArenaEngine {
       seed: this.seed,
       elapsedMs: Math.min(this.elapsedMs, ROUND_MAX_MS),
       remainingMs: Math.max(0, ROUND_MAX_MS - this.elapsedMs),
+      overdrive: this.screen === 'playing' && this.elapsedMs >= OVERDRIVE_START_MS,
       countdownValue: Math.max(0, Math.ceil(this.countdownRemainingMs / COUNTDOWN_STEP_MS)),
       aliveCount: this.bots.filter((b) => b.alive).length,
       activeEvent: this.activeEvent ? { ...this.activeEvent } : null,

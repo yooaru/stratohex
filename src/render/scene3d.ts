@@ -25,7 +25,7 @@ import {
   createProceduralTextures,
 } from './textures';
 
-const MAX_TILES = 192;
+const MAX_TILES = 240;
 const MAX_BURST_PARTICLES = 120;
 const MAX_CONFETTI = 64;
 const WIND_COUNT = 32;
@@ -1487,6 +1487,14 @@ export class Scene3D {
           this.spawnPopup(killer.x, killer.y + 2.1, killer.z, '+300 KO!', '#FACC15');
         }
       }
+    } else if (event.type === 'reforge') {
+      this.spawnBurst(event.x, event.y + 0.15, event.z, 0x67e8f9, 10);
+      this.spawnShockwave(event.x, event.y + 0.06, event.z, 0x67e8f9, 2.2);
+      this.spawnPopup(event.x, event.y + 1.4, event.z, 'RE-FORGED! +60', '#67E8F9');
+    } else if (event.type === 'callout') {
+      if (event.x !== undefined && event.y !== undefined && event.z !== undefined) {
+        this.spawnPopup(event.x, event.y, event.z, event.label.split(' · ')[0], event.colorHex);
+      }
     } else if (event.type === 'round_end') {
       const winner = snapshot.bots.find((b) => b.name === event.result.winnerName) ?? snapshot.bots[0];
       if (winner) {
@@ -2065,10 +2073,19 @@ export class Scene3D {
     }
 
     // 6. Ambient motion (instanced clouds, wind, pooled particles & confetti)
-    this.cloudInst.rotation.y += dtSec * 0.025;
+    this.cloudInst.rotation.y += dtSec * (snapshot.overdrive ? 0.06 : 0.025);
     this.starField.rotation.y += dtSec * 0.006;
+    const overdrivePulse = snapshot.overdrive ? 0.5 + 0.5 * Math.sin(nowMs * 0.012) : 0;
     this.skyRings.forEach((ring, i) => {
-      ring.rotation.z += dtSec * (i % 2 === 0 ? 0.06 : -0.045);
+      ring.rotation.z += dtSec * (i % 2 === 0 ? 0.06 : -0.045) * (snapshot.overdrive ? 2.4 : 1);
+      const rMat = ring.material as THREE.MeshBasicMaterial;
+      if (snapshot.overdrive) {
+        rMat.color.setHex(overdrivePulse > 0.5 ? 0xf43f5e : 0xfacc15);
+        rMat.opacity = 0.42 + overdrivePulse * 0.25;
+      } else {
+        rMat.color.copy(this.deckColorCache[i]);
+        rMat.opacity = 0.22;
+      }
     });
     this.spotlightBeams.forEach((beam, i) => {
       beam.rotation.z = Math.sin(nowMs * 0.0006 + i * 1.5) * 0.22;

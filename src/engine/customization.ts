@@ -72,59 +72,35 @@ export const HAT_PRESETS: readonly HatPreset[] = [
 
 export const STAGE_PRESETS: readonly StagePreset[] = [
   {
-    id: 'classic',
-    name: 'ORBITAL CORE',
-    tag: 'STRATOSPHERE',
-    description: '3 full stacked hex decks (183 crumbling plates). Pure sky-deck survival.',
-    crackMs: 550,
+    id: 'crossfire',
+    name: 'NEXUS CROSS',
+    tag: '+ / X MORPH',
+    description: '4-lane crossway on L1, rotated X-star on L2, diamond sanctuary + repulsors on L3.',
+    crackMs: 520,
     theme: {
-      bgHex: 0x0b1730,
-      fogHex: 0x0f2042,
+      bgHex: 0x09162e,
+      fogHex: 0x0d2144,
       beamHex: 0x00aeef,
       cloudHex: 0x3b6ca8,
       cloudEmissiveHex: 0x10284c,
-      skyTopHex: 0x061024,
-      skyHorizonHex: 0x1a4b8c,
-      skyBottomHex: 0x09162e,
+      skyTopHex: 0x050e21,
+      skyHorizonHex: 0x1a569e,
+      skyBottomHex: 0x08152c,
       sunHex: 0x7dd3fc,
       ambientSkyHex: 0xbae6fd,
       ambientGroundHex: 0x1e2952,
       keyLightHex: 0xf8fcff,
       rimLightHex: 0x00aeef,
       accentCss: '#00AEEF',
-      deckColors: ['#0EA5E9', '#6366F1', '#F59E0B'],
-    },
-  },
-  {
-    id: 'ring',
-    name: 'VORTEX RING',
-    tag: 'SOLAR DUSK',
-    description: 'Hollow central caldera on every deck — control the rim & dash-bump rivals.',
-    crackMs: 520,
-    theme: {
-      bgHex: 0x1b0f26,
-      fogHex: 0x261433,
-      beamHex: 0xfb7185,
-      cloudHex: 0x8f3f63,
-      cloudEmissiveHex: 0x381329,
-      skyTopHex: 0x120a24,
-      skyHorizonHex: 0x9a3456,
-      skyBottomHex: 0x1b0d24,
-      sunHex: 0xfdba74,
-      ambientSkyHex: 0xfecdd3,
-      ambientGroundHex: 0x311438,
-      keyLightHex: 0xfff3e0,
-      rimLightHex: 0xf43f5e,
-      accentCss: '#FB7185',
-      deckColors: ['#F43F5E', '#A855F7', '#F59E0B'],
+      deckColors: ['#0EA5E9', '#818CF8', '#F59E0B'],
     },
   },
   {
     id: 'bounce',
-    name: 'UPDRAFT LAB',
-    tag: 'AURORA CANOPY',
-    description: 'Fast 380ms crumble + emerald Repulsor Pads that launch you back UP a deck.',
-    crackMs: 380,
+    name: 'UPDRAFT TRIAD',
+    tag: '3-WING TURBINE',
+    description: '3-petal aerospace propeller with 12 emerald Repulsor Pads for vertical clutch saves.',
+    crackMs: 400,
     theme: {
       bgHex: 0x071d22,
       fogHex: 0x0b2a30,
@@ -146,8 +122,8 @@ export const STAGE_PRESETS: readonly StagePreset[] = [
   {
     id: 'bridges',
     name: 'SPLIT CITADEL',
-    tag: 'SYNTH HORIZON',
-    description: 'Twin floating hex islands linked by a narrow bridge — cut off your rival.',
+    tag: 'TWIN BRIDGES',
+    description: 'Twin fortress bastions linked by flanking sky-bridges — cut off rival rotations.',
     crackMs: 500,
     theme: {
       bgHex: 0x110c2b,
@@ -165,6 +141,78 @@ export const STAGE_PRESETS: readonly StagePreset[] = [
       rimLightHex: 0xc084fc,
       accentCss: '#C084FC',
       deckColors: ['#38BDF8', '#EC4899', '#FACC15'],
+    },
+  },
+  {
+    id: 'ring',
+    name: 'DIAMOND VORTEX',
+    tag: 'HOLLOW RHOMBUS',
+    description: 'Angular hollow diamond caldera — dominate corner bastions & dash-bump into the void.',
+    crackMs: 510,
+    theme: {
+      bgHex: 0x1b0f26,
+      fogHex: 0x261433,
+      beamHex: 0xfb7185,
+      cloudHex: 0x8f3f63,
+      cloudEmissiveHex: 0x381329,
+      skyTopHex: 0x120a24,
+      skyHorizonHex: 0x9a3456,
+      skyBottomHex: 0x1b0d24,
+      sunHex: 0xfdba74,
+      ambientSkyHex: 0xfecdd3,
+      ambientGroundHex: 0x311438,
+      keyLightHex: 0xfff3e0,
+      rimLightHex: 0xf43f5e,
+      accentCss: '#FB7185',
+      deckColors: ['#F43F5E', '#A855F7', '#F59E0B'],
+    },
+  },
+  {
+    id: 'hourglass',
+    name: 'MID CHOKE',
+    tag: 'HOURGLASS',
+    description: 'Wide North & South courtyards tapering into a razor-thin central mid control bridge.',
+    crackMs: 490,
+    theme: {
+      bgHex: 0x18100a,
+      fogHex: 0x26180f,
+      beamHex: 0xf59e0b,
+      cloudHex: 0x7c4a21,
+      cloudEmissiveHex: 0x331a08,
+      skyTopHex: 0x120b07,
+      skyHorizonHex: 0x92400e,
+      skyBottomHex: 0x180e08,
+      sunHex: 0xfde047,
+      ambientSkyHex: 0xfef3c7,
+      ambientGroundHex: 0x381d0b,
+      keyLightHex: 0xfffbeb,
+      rimLightHex: 0xf59e0b,
+      accentCss: '#F59E0B',
+      deckColors: ['#F59E0B', '#EF4444', '#38BDF8'],
+    },
+  },
+  {
+    id: 'classic',
+    name: 'ORBITAL CORE',
+    tag: 'CLASSIC HEX',
+    description: 'Classic 3-deck full hex core (183 plates) for traditional survival showdowns.',
+    crackMs: 550,
+    theme: {
+      bgHex: 0x0b1730,
+      fogHex: 0x0f2042,
+      beamHex: 0x38bdf8,
+      cloudHex: 0x3b6ca8,
+      cloudEmissiveHex: 0x10284c,
+      skyTopHex: 0x061024,
+      skyHorizonHex: 0x1a4b8c,
+      skyBottomHex: 0x09162e,
+      sunHex: 0x7dd3fc,
+      ambientSkyHex: 0xbae6fd,
+      ambientGroundHex: 0x1e2952,
+      keyLightHex: 0xf8fcff,
+      rimLightHex: 0x38bdf8,
+      accentCss: '#38BDF8',
+      deckColors: ['#0EA5E9', '#6366F1', '#F59E0B'],
     },
   },
 ];
@@ -187,7 +235,7 @@ export const DEFAULT_P2_APPEARANCE: BotAppearance = {
   hat: 'crown',
 };
 
-const PREFS_KEY = 'stratohex_custom_prefs_v2';
+const PREFS_KEY = 'stratohex_custom_prefs_v3';
 
 export interface SavedCustomPrefs {
   p1: BotAppearance;
@@ -199,16 +247,16 @@ export function loadCustomPrefs(): SavedCustomPrefs {
   try {
     const raw = typeof window !== 'undefined' ? window.localStorage.getItem(PREFS_KEY) : null;
     if (!raw) {
-      return { p1: { ...DEFAULT_P1_APPEARANCE }, p2: { ...DEFAULT_P2_APPEARANCE }, stage: 'classic' };
+      return { p1: { ...DEFAULT_P1_APPEARANCE }, p2: { ...DEFAULT_P2_APPEARANCE }, stage: 'crossfire' };
     }
     const parsed = JSON.parse(raw) as Partial<SavedCustomPrefs>;
     return {
       p1: parsed.p1?.colorHex && parsed.p1?.chassis ? parsed.p1 : { ...DEFAULT_P1_APPEARANCE },
       p2: parsed.p2?.colorHex && parsed.p2?.chassis ? parsed.p2 : { ...DEFAULT_P2_APPEARANCE },
-      stage: parsed.stage && STAGE_PRESETS.some((s) => s.id === parsed.stage) ? parsed.stage : 'classic',
+      stage: parsed.stage && STAGE_PRESETS.some((s) => s.id === parsed.stage) ? parsed.stage : 'crossfire',
     };
   } catch {
-    return { p1: { ...DEFAULT_P1_APPEARANCE }, p2: { ...DEFAULT_P2_APPEARANCE }, stage: 'classic' };
+    return { p1: { ...DEFAULT_P1_APPEARANCE }, p2: { ...DEFAULT_P2_APPEARANCE }, stage: 'crossfire' };
   }
 }
 

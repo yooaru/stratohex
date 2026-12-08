@@ -10,7 +10,7 @@ import {
 import { createRng, getDailyBoothSeed, sanitizeSeed } from '../src/engine/rng';
 import type { StageId } from '../src/engine/types';
 
-describe('hexGrid stages & rng', () => {
+describe('hexGrid architectural stages & rng', () => {
   it('generates 3 stacked decks of 61 hex tiles each (183 total) for classic stage', () => {
     const tiles = buildThreeDeckArena('classic');
     expect(HEX_GRID_RADIUS).toBe(4);
@@ -20,22 +20,37 @@ describe('hexGrid stages & rng', () => {
     expect(tiles.filter((t) => t.deck === 2).length).toBe(61);
   });
 
-  it('generates hollow ring stage without center tiles', () => {
+  it('generates hollow diamond vortex stage without center tiles', () => {
     const tiles = buildThreeDeckArena('ring');
     expect(tiles.length).toBeLessThan(183);
     expect(tiles.find((t) => t.q === 0 && t.r === 0)).toBeUndefined();
   });
 
-  it('generates bounce pads on lower decks in hyper bounce stage', () => {
+  it('generates non-round tri-wing updraft stage with bounce pads on lower decks', () => {
     const tiles = buildThreeDeckArena('bounce');
     const pads = tiles.filter((t) => t.kind === 'bounce');
+    expect(tiles.length).toBeLessThan(183);
     expect(pads.length).toBeGreaterThanOrEqual(6);
     expect(pads.some((t) => t.deck === 1)).toBe(true);
     expect(pads.some((t) => t.deck === 2)).toBe(true);
   });
 
-  it('guarantees all 4 spawn positions land on solid tiles across every stage', () => {
-    const stages: StageId[] = ['classic', 'ring', 'bounce', 'bridges'];
+  it('generates distinct architectural shapes for crossfire, bridges, and hourglass', () => {
+    const cross = buildThreeDeckArena('crossfire');
+    const bridges = buildThreeDeckArena('bridges');
+    const hourglass = buildThreeDeckArena('hourglass');
+    // Nexus Cross morphs silhouette between decks (+ on L1, X on L2, diamond on L3)
+    expect(cross.filter((t) => t.deck === 0).length).not.toBe(cross.filter((t) => t.deck === 2).length);
+    // Split Citadel has an open central chasm on Deck 0
+    expect(bridges.find((t) => t.deck === 0 && t.q === 0 && t.r === 0)).toBeUndefined();
+    // Mid Choke Hourglass narrows at r=0 compared to r=3
+    const midCount = hourglass.filter((t) => t.deck === 0 && t.r === 0).length;
+    const southCount = hourglass.filter((t) => t.deck === 0 && t.r === 3).length;
+    expect(midCount).toBeLessThan(southCount);
+  });
+
+  it('guarantees all 4 spawn positions land on solid tiles across all 6 stages', () => {
+    const stages: StageId[] = ['crossfire', 'bounce', 'bridges', 'ring', 'hourglass', 'classic'];
     for (const stage of stages) {
       const tiles = buildThreeDeckArena(stage);
       const spawns = getSpawnPositions(stage);

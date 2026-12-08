@@ -2,7 +2,7 @@ export type GameScreen = 'attract' | 'ready' | 'countdown' | 'playing' | 'result
 
 export type PlayMode = 'solo' | 'duel' | 'online';
 
-export type StageId = 'classic' | 'ring' | 'bounce' | 'bridges';
+export type StageId = 'crossfire' | 'bridges' | 'bounce' | 'ring' | 'hourglass' | 'classic';
 
 export type ChassisId = 'runner' | 'mech' | 'aero';
 
@@ -143,6 +143,8 @@ export type ArenaEvent =
   | { type: 'dash'; botId: string }
   | { type: 'bump'; attackerId: string; victimId: string; reflected?: boolean }
   | { type: 'tile_crack'; deck: number }
+  | { type: 'reforge'; botId: string; x: number; y: number; z: number }
+  | { type: 'callout'; label: string; colorHex: string; botId?: string; x?: number; y?: number; z?: number }
   | { type: 'shard'; botId: string; x: number; y: number; z: number }
   | { type: 'powerup'; botId: string; kind: PowerUpKind; x: number; y: number; z: number }
   | { type: 'sky_event'; kind: SkyEventKind; label: string }
@@ -188,6 +190,7 @@ export interface ArenaSnapshot {
   seed: string;
   elapsedMs: number;
   remainingMs: number;
+  overdrive: boolean;
   countdownValue: number;
   aliveCount: number;
   activeEvent: ActiveSkyEvent | null;

@@ -45,6 +45,7 @@ export interface UiSceneHooks {
 
 export class UiController {
   private hudScoreboard = document.getElementById('hud-scoreboard')!;
+  private hudClockUnit = document.getElementById('hud-clock-unit')!;
   private hudBottom = document.getElementById('hud-bottom')!;
   private hudTime = document.getElementById('hud-time')!;
   private hudAlive = document.getElementById('hud-alive')!;
@@ -725,6 +726,11 @@ export class UiController {
       if (bot?.isHuman) this.showFeed(`${label} ACTIVATED · ${bot.name} (+120)`);
     } else if (event.type === 'sky_event') {
       this.showFeed(`SKY EVENT · ${event.label}`);
+    } else if (event.type === 'reforge') {
+      const bot = snapshot.bots.find((b) => b.id === event.botId);
+      if (bot?.isHuman) this.showFeed(`CRYO RE-FORGE · ${bot.name} SAVED TILE (+60)`);
+    } else if (event.type === 'callout') {
+      this.showFeed(event.label);
     } else if (event.type === 'shard') {
       const bot = snapshot.bots.find((b) => b.id === event.botId);
       if (bot?.isHuman) this.showFeed(`SKY SHARD · ${bot.name} (+250)`);
@@ -820,6 +826,12 @@ export class UiController {
       this.hudTime.textContent = timeStr;
     }
     this.hudTime.classList.toggle('urgent', inMatch && secLeft <= 10.0);
+    this.hudScoreboard.classList.toggle('overdrive', inMatch && snapshot.overdrive);
+    this.hudClockUnit.classList.toggle('overdrive', inMatch && snapshot.overdrive);
+    const unitText = snapshot.overdrive ? '2X' : 'SEC';
+    if (this.hudClockUnit.textContent !== unitText) {
+      this.hudClockUnit.textContent = unitText;
+    }
 
     const aliveStr = `${snapshot.aliveCount} / ${snapshot.bots.length}`;
     if (aliveStr !== this.lastAliveText) {

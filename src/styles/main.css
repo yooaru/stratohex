@@ -229,6 +229,16 @@ button:disabled {
   color: var(--muted);
 }
 
+.scoreboard.overdrive {
+  border-top-color: var(--gold);
+  box-shadow: 0 0 28px rgba(250, 204, 21, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.sb-clock-unit.overdrive {
+  color: var(--gold);
+  font-weight: 800;
+}
+
 /* TOP-RIGHT UTILITIES */
 .top-utilities {
   pointer-events: auto;
@@ -712,20 +722,20 @@ button:disabled {
 .stage-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
+  gap: 5px;
 }
 
 .stage-card {
   position: relative;
   text-align: left;
-  padding: 9px 11px;
-  border-radius: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
   border: 1px solid var(--hairline);
   background: rgba(12, 22, 42, 0.65);
   color: var(--text-dim);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   overflow: hidden;
 }
 
